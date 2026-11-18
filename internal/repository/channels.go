@@ -66,7 +66,7 @@ func (r *RepositoryMessenger) SelectChannelOwnerID(ctx context.Context, channelI
 func (r *RepositoryMessenger) SelectChannelIdsByUserId(ctx context.Context, userID gocql.UUID) ([]gocql.UUID, error) {
 	query := r.Session.ContextQuery(
 		ctx,
-		`SELECT channel_id FROM messenger_keyspace.channel_members WHERE user_id=?`,
+		`SELECT channel_id FROM messenger_keyspace.channel_members_by_user WHERE user_id=?`,
 		[]string{":user_id"}).
 		BindMap(map[string]interface{}{
 			":user_id": userID,
@@ -175,6 +175,30 @@ func (r *RepositoryMessenger) InsertChannelMember(ctx context.Context, member dt
 		return err
 	}
 
+	insertByUser := r.Session.ContextQuery(
+		ctx,
+		`
+		INSERT INTO messenger_keyspace.channel_members_by_user (user_id, channel_id, role_id, joined_at)
+		VALUES (?, ?, ?, ?)
+		`,
+		[]string{
+			":user_id",
+			":channel_id",
+			":role_id",
+			":joined_at",
+		}).
+		BindMap(map[string]interface{}{
+			":user_id":    member.UserID,
+			":channel_id": member.ChannelID,
+			":role_id":    member.RoleID,
+			":joined_at":  member.JoinedAt,
+		})
+
+	if err := insertByUser.ExecRelease(); err != nil {
+		r.Log.Error("error with inserting member to channel_members_by_user: ", "error", err)
+		return err
+	}
+
 	return nil
 }
 
@@ -226,7 +250,7 @@ func (r *RepositoryMessenger) SelectChannelNameByID(ctx context.Context, channel
 func (r *RepositoryMessenger) SelectChannels(ctx context.Context, userID gocql.UUID) ([]dto.Channel, error) {
 	selectMembers := r.Session.ContextQuery(
 		ctx,
-		`SELECT channel_id FROM messenger_keyspace.channel_members WHERE user_id = ?`,
+		`SELECT channel_id FROM messenger_keyspace.channel_members_by_user WHERE user_id = ?`,
 		nil,
 	).Bind(userID)
 
@@ -324,21 +348,34 @@ func (r *RepositoryMessenger) DeleteChannelMemberByUserID(ctx context.Context, c
 	return nil
 }
 
-func (r *RepositoryMessenger) DeleteChannelMember(ctx context.Context, channelID, memberID gocql.UUID) error {
-	deleteMember := r.Session.ContextQuery(
+func (r *RepositoryMessenger) DeleteChannelMember(ctx context.Context, channelID, userID gocql.UUID) error {
+	if err := r.Session.ContextQuery(
 		ctx,
-		`DELETE FROM messenger_keyspace.channel_members WHERE channel_id=? and user_id=?`,
+		`DELETE FROM messenger_keyspace.channel_members WHERE channel_id=? AND user_id=?`,
 		[]string{
 			":channel_id",
 			":user_id",
 		}).
 		BindMap(map[string]interface{}{
 			":channel_id": channelID,
-			":user_id":    memberID,
-		})
-
-	if err := deleteMember.ExecRelease(); err != nil {
+			":user_id":    userID,
+		}).ExecRelease(); err != nil {
 		r.Log.Error("error with deleting member from channel: ", "error", err)
+		return err
+	}
+
+	if err := r.Session.ContextQuery(
+		ctx,
+		`DELETE FROM messenger_keyspace.channel_members_by_user WHERE user_id=? AND channel_id=?`,
+		[]string{
+			":user_id",
+			":channel_id",
+		}).
+		BindMap(map[string]interface{}{
+			":user_id":    userID,
+			":channel_id": channelID,
+		}).ExecRelease(); err != nil {
+		r.Log.Error("error with deleting member from channel_members_by_user: ", "error", err)
 		return err
 	}
 
@@ -362,25 +399,31 @@ func (r *RepositoryMessenger) DeleteChannelRolesByChannelID(ctx context.Context,
 	return nil
 }
 
-func (r *RepositoryMessenger) DeleteChannelTopicsByChannelID(ctx context.Context, channelID gocql.UUID) error {
-	deleteTopics := r.Session.ContextQuery(
-		ctx,
-		`DELETE FROM messenger_keyspace.topics WHERE channel_id=?`,
-		[]string{":channel_id"}).
-		BindMap(map[string]interface{}{
-			":channel_id": channelID,
-		})
-
-	if err := deleteTopics.ExecRelease(); err != nil {
-		r.Log.Error("error with deleting topics from channel: ", "error", err)
+func (r *RepositoryMessenger) DeleteChannelMembersByChannelID(ctx context.Context, channelID gocql.UUID) error {
+	userIDs, err := r.SelectChannelMemberIds(ctx, channelID)
+	if err != nil {
+		r.Log.Error("error with selecting member ids for deletion: ", "error", err)
 		return err
 	}
 
-	return nil
-}
+	for _, uid := range userIDs {
+		if err := r.Session.ContextQuery(
+			ctx,
+			`DELETE FROM messenger_keyspace.channel_members_by_user WHERE user_id=? AND channel_id=?`,
+			[]string{
+				":user_id",
+				":channel_id",
+			}).
+			BindMap(map[string]interface{}{
+				":user_id":    uid,
+				":channel_id": channelID,
+			}).ExecRelease(); err != nil {
+			r.Log.Error("error with deleting member from channel_members_by_user: ", "error", err)
+			return err
+		}
+	}
 
-func (r *RepositoryMessenger) DeleteChannelMembersByChannelID(ctx context.Context, channelID gocql.UUID) error {
-	deleteMember := r.Session.ContextQuery(
+	if err := r.Session.ContextQuery(
 		ctx,
 		`DELETE FROM messenger_keyspace.channel_members WHERE channel_id=?`,
 		[]string{
@@ -388,9 +431,7 @@ func (r *RepositoryMessenger) DeleteChannelMembersByChannelID(ctx context.Contex
 		}).
 		BindMap(map[string]interface{}{
 			":channel_id": channelID,
-		})
-
-	if err := deleteMember.ExecRelease(); err != nil {
+		}).ExecRelease(); err != nil {
 		r.Log.Error("error with deleting members from chat: ", "error", err)
 		return err
 	}

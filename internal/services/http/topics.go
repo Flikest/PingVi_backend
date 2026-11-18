@@ -81,7 +81,7 @@ func (s *ServiceMessenger) CreateTopic(ctx *gin.Context) {
 	}
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   body.ChannelId,
+		ChatID:   topic.ID,
 		SenderID: gocql.UUID{},
 		Message:  systemMessage,
 		IsSystem: true,
@@ -128,9 +128,15 @@ func (s *ServiceMessenger) GetAllTopics(ctx *gin.Context) {
 	}
 
 	isBelong, err := s.Repository.IsBelongChannel(ctx.Request.Context(), channelID, userID)
+	if err != nil {
+		s.Log.Error("error with checking channel membership: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	if !isBelong {
 		ctx.JSON(http.StatusForbidden, gin.H{"error": "the user does not belong to this group"})
+		return
 	}
 
 	topics, err := s.Repository.SelectTopicsFromChannel(ctx.Request.Context(), channelID)
@@ -184,7 +190,9 @@ func (s *ServiceMessenger) UpdateTopic(ctx *gin.Context) {
 
 	topicName, err := s.Repository.SelectTopicName(ctx.Request.Context(), body.ID, body.ChannelId)
 	if err != nil {
-		s.Log.Error("error with getting ")
+		s.Log.Error("error with getting topic name: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, err)
+		return
 	}
 
 	topic, err := s.Repository.UpdateTopic(ctx.Request.Context(), body)
@@ -211,7 +219,7 @@ func (s *ServiceMessenger) UpdateTopic(ctx *gin.Context) {
 	}
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   body.ChannelId,
+		ChatID:   topic.ID,
 		SenderID: gocql.UUID{},
 		Message:  message,
 		IsSystem: true,
@@ -259,33 +267,11 @@ func (s *ServiceMessenger) DeleteTopic(ctx *gin.Context) {
 
 	body.UserId = userID
 
-	topicID, err := s.Repository.DeleteTopic(ctx.Request.Context(), body)
-	if err != nil {
-		s.Log.Error("error with updating topic: ", "error", err)
+	if err := s.Repository.DeleteTopic(ctx.Request.Context(), body.ChannelId, body.ID); err != nil {
+		s.Log.Error("error with deleting topic: ", "error", err)
 		ctx.JSON(http.StatusInternalServerError, err)
 		return
 	}
 
-	response, err := s.Client.GetUserNameByID(ctx.Request.Context(), &pb.GetUserNameByIdRequest{
-		UserId: userID.String(),
-	})
-	if err != nil {
-		s.Log.Error("error with getting user name: ", "error", err)
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	topicName, err := s.Repository.SelectTopicName(ctx.Request.Context(), topicID, body.ChannelId)
-	if err != nil {
-		s.Log.Error("error with getting ")
-	}
-
-	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   body.ChannelId,
-		SenderID: gocql.UUID{},
-		Message:  fmt.Sprintf("User %s deleted the topic name %s", response.GetName(), topicName),
-		IsSystem: true,
-	})
-
-	ctx.JSON(http.StatusOK, topicID)
+	ctx.JSON(http.StatusOK, gin.H{"topic_id": body.ID})
 }

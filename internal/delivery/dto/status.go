@@ -14,6 +14,7 @@ type UserStatus struct {
 
 type UserPresence struct {
 	UserID     gocql.UUID `json:"user_id"`
+	UserName   string     `json:"user_name"`
 	ActiveChat gocql.UUID `json:"active_chat,omitempty"`
 	TypingChat gocql.UUID `json:"typing_chat,omitempty"`
 	IsOnline   bool       `json:"is_online"`

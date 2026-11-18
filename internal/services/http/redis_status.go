@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	"github.com/gocql/gocql"
 	"github.com/google/uuid"
@@ -129,8 +130,17 @@ func (h *MessengerHub) getSubscribedUsersPresences(ctx context.Context, userID g
 			online = false
 		}
 
+		response, err := h.GrpcClient.GetUserNameByID(ctx, &user_info.GetUserNameByIdRequest{
+			UserId: subID.String(),
+		})
+		if err != nil {
+			h.Log.Error("error getting user name by id: ", "error", err)
+			return nil, err
+		}
+
 		presences = append(presences, dto.UserPresence{
 			UserID:     subID,
+			UserName:   response.GetName(),
 			ActiveChat: activeChat,
 			TypingChat: typingChat,
 			IsOnline:   online,

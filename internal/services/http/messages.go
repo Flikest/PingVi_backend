@@ -2,25 +2,33 @@ package servicehttp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Flikest/PingVi_backend/gen/go/user_info"
+	pbUserInfo "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
+	"github.com/Flikest/PingVi_backend/internal/delivery/inbound"
 	"github.com/Flikest/PingVi_backend/internal/repository"
 	mimetype "github.com/Flikest/PingVi_backend/pkg/mime_type"
+	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/bwmarrin/snowflake"
 	"github.com/gin-gonic/gin"
 	"github.com/gocql/gocql"
 	"github.com/gorilla/websocket"
 	"github.com/redis/go-redis/v9"
 )
+
+var errNoParticipants = errors.New("no participants found in group or channel")
 
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024 * 2,
@@ -78,6 +86,7 @@ type MessengerHub struct {
 	Redis               *redis.Client
 	RepositoryMessenger *repository.RepositoryMessenger
 	Log                 *slog.Logger
+	GrpcClient          pbUserInfo.UserInfoClient
 	Node                *snowflake.Node
 
 	mu sync.RWMutex
@@ -89,6 +98,7 @@ func NewMessengerHub(h *MessengerHub) *MessengerHub {
 		Redis:               h.Redis,
 		RepositoryMessenger: h.RepositoryMessenger,
 		Log:                 h.Log,
+		GrpcClient:          h.GrpcClient,
 		Node:                h.Node,
 	}
 }
@@ -168,8 +178,9 @@ func (h *MessengerHub) onSendMessage(ctx context.Context, msg dto.AddMessage) {
 		ChatID:    msg.ChatID,
 		SenderID:  msg.SenderID,
 		Message:   msg.Message,
+		IsSystem:  msg.IsSystem,
 		CreatedAt: now,
-		UpdatedAt: now,
+		UpdatedAt: &now,
 	}
 
 	if err := h.RepositoryMessenger.InsertMessage(ctx, message); err != nil {
@@ -178,7 +189,25 @@ func (h *MessengerHub) onSendMessage(ctx context.Context, msg dto.AddMessage) {
 	}
 
 	go h.broadcast(ctx, Message{
-		Operation: "add",
+		Operation: "send",
+		Message:   message,
+	})
+}
+
+func (h *MessengerHub) onSendAction(ctx context.Context, action string, msg dto.Message) {
+	now := time.Now()
+	message := dto.Message{
+		ID:        msg.ID,
+		ChatID:    msg.ChatID,
+		SenderID:  msg.SenderID,
+		Message:   msg.Message,
+		ReplyToID: msg.ReplyToID,
+		CreatedAt: msg.CreatedAt,
+		UpdatedAt: &now,
+	}
+
+	go h.broadcast(ctx, Message{
+		Operation: action,
 		Message:   message,
 	})
 }
@@ -192,7 +221,7 @@ func (h *MessengerHub) onUpdateMesage(ctx context.Context, msg dto.UpdateMessage
 		Message:   msg.Message,
 		ReplyToID: msg.ReplyToID,
 		CreatedAt: msg.CreatedAt,
-		UpdatedAt: now,
+		UpdatedAt: &now,
 	}
 
 	if err := h.RepositoryMessenger.UpdateMessage(ctx, message); err != nil {
@@ -230,8 +259,8 @@ func (h *MessengerHub) onSendReaction(ctx context.Context, reaction dto.Reaction
 	})
 }
 
-func (h *MessengerHub) onDeleteReaction(ctx context.Context, id, chatID, userID gocql.UUID, messageID snowflake.ID) {
-	if err := h.RepositoryMessenger.DeleteReaction(ctx, id); err != nil {
+func (h *MessengerHub) onDeleteReaction(ctx context.Context, id, chatID, userID gocql.UUID, messageID snowflake.ID, reaction string) {
+	if err := h.RepositoryMessenger.DeleteReaction(ctx, chatID, messageID, userID, reaction); err != nil {
 		h.Log.Error("error with delete reaction", "error", err)
 		return
 	}
@@ -260,87 +289,114 @@ func (h *MessengerHub) onDeleteMessage(ctx context.Context, msg dto.DeleteMessag
 	})
 }
 
-func (h *MessengerHub) onKickMember(ctx context.Context, msg dto.KickMemberMessage) {
-	messageID := h.Node.Generate()
+func (h *MessengerHub) broadcast(ctx context.Context, message Message) error {
+	h.Log.Info("broadcast start",
+		"operation", message.Operation,
+		"chatID", message.Message.ChatID,
+		"senderID", message.Message.SenderID,
+	)
 
-	if err := h.RepositoryMessenger.InsertMessage(ctx, dto.Message{
-		ID:        messageID,
-		ChatID:    msg.ChatID,
-		SenderID:  gocql.UUID{},
-		Message:   msg.Message,
-		IsMy:      false,
-		IsSystem:  true,
-		CreatedAt: time.Now(),
-	}); err != nil {
-		h.Log.Error("error with inserting message", "error", err)
-		return
+	var (
+		participantsGroup    []dto.GroupMember
+		participantsChannel  []gocql.UUID
+		errGroup, errChannel error
+	)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		participantsGroup, errGroup = h.RepositoryMessenger.SelectAllMembersGroup(ctx, message.Message.ChatID)
+		h.Log.Info("broadcast: group members",
+			"chatID", message.Message.ChatID,
+			"count", len(participantsGroup),
+			"err", errGroup,
+		)
+	}()
+
+	go func() {
+		defer wg.Done()
+		participantsChannel, errChannel = h.RepositoryMessenger.SelectChannelMemberIds(ctx, message.Message.ChatID)
+		h.Log.Info("broadcast: channel members (by chatID)",
+			"chatID", message.Message.ChatID,
+			"count", len(participantsChannel),
+			"err", errChannel,
+		)
+		if errChannel != nil {
+			return
+		}
+		if len(participantsChannel) > 0 {
+			return
+		}
+
+		channelID, err := h.RepositoryMessenger.SelectChannelIDByTopicID(ctx, message.Message.ChatID)
+		if err != nil {
+			h.Log.Warn("failed to resolve channel by topic", "error", err, "topicID", message.Message.ChatID)
+			return
+		}
+		participantsChannel, errChannel = h.RepositoryMessenger.SelectChannelMemberIds(ctx, channelID)
+		h.Log.Info("broadcast: channel members (by resolved channel)",
+			"channelID", channelID,
+			"count", len(participantsChannel),
+			"err", errChannel,
+		)
+	}()
+
+	wg.Wait()
+
+	if len(participantsGroup) == 0 && len(participantsChannel) == 0 {
+		h.Log.Warn("broadcast: no participants",
+			"chatID", message.Message.ChatID,
+			"errGroup", errGroup,
+			"errChannel", errChannel,
+		)
+		if errGroup != nil && errChannel != nil {
+			return fmt.Errorf("%w: group err: %v, channel err: %v", errNoParticipants, errGroup, errChannel)
+		}
+		return errNoParticipants
 	}
 
-	go h.broadcast(ctx, Message{
-		Operation: "kick_member",
-		Message: dto.Message{
-			ID:      messageID,
-			ChatID:  msg.ChatID,
-			Message: msg.Message,
-		},
-	})
-}
-
-func (h *MessengerHub) onLeaveMember(ctx context.Context, msg dto.LeaveMemberMessage) {
-	messageID := h.Node.Generate()
-
-	if err := h.RepositoryMessenger.InsertMessage(ctx, dto.Message{
-		ID:        messageID,
-		ChatID:    msg.ChatID,
-		SenderID:  gocql.UUID{},
-		Message:   msg.Message,
-		IsMy:      false,
-		IsSystem:  true,
-		CreatedAt: time.Now(),
-	}); err != nil {
-		h.Log.Error("error with inserting message", "error", err)
-		return
+	broadcastChatID := message.Message.ChatID
+	if resolvedChannelID, err := h.RepositoryMessenger.SelectChannelIDByTopicID(ctx, message.Message.ChatID); err == nil {
+		broadcastChatID = resolvedChannelID
+		h.Log.Info("broadcast: resolved topic to channel",
+			"topicID", message.Message.ChatID,
+			"channelID", broadcastChatID,
+		)
 	}
 
-	go h.broadcast(ctx, Message{
-		Operation: "leave_member",
-		Message: dto.Message{
-			ID:      messageID,
-			ChatID:  msg.ChatID,
-			Message: msg.Message,
-		},
-	})
-}
-
-func (h *MessengerHub) onDeleteChat(ctx context.Context, msg dto.DeleteChatMessage) {
-	go h.broadcast(ctx, Message{
-		Operation: "delete_chat",
-		Message: dto.Message{
-			ChatID: msg.ChatID,
-		},
-	})
-}
-
-func (h *MessengerHub) broadcast(ctx context.Context, message Message) {
-	participants, err := h.RepositoryMessenger.SelectAllMembersGroup(ctx, message.Message.ChatID)
-	if err != nil {
-		h.Log.Error("failed to retrieve all messages from the chat", "error", err)
-		return
+	recipients := make(map[string]struct{}, len(participantsGroup)+len(participantsChannel))
+	for _, m := range participantsGroup {
+		recipients[m.UserID.String()] = struct{}{}
+	}
+	for _, id := range participantsChannel {
+		recipients[id.String()] = struct{}{}
 	}
 
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
-	for _, j := range participants {
-		client, exists := h.Clients[j.UserID.String()]
+	h.Log.Info("broadcast: recipients",
+		"chatID", message.Message.ChatID,
+		"recipients", len(recipients),
+		"onlineClients", len(h.Clients),
+	)
+
+	senderID := message.Message.SenderID.String()
+
+	for userID := range recipients {
+		client, exists := h.Clients[userID]
 		if !exists {
 			continue
 		}
-
-		message.Message.IsMy = message.Message.SenderID.String() == j.UserID.String()
-
-		client.Push(message)
+		msg := message
+		msg.Message.ChatID = broadcastChatID
+		msg.Message.IsMy = userID == senderID
+		client.Push(msg)
 	}
+
+	return nil
 }
 
 func (h *MessengerHub) sendInitialStatuses(ctx context.Context, userID gocql.UUID, client *Client) {
@@ -371,14 +427,24 @@ func (h *MessengerHub) sendInitialStatuses(ctx context.Context, userID gocql.UUI
 func (s *ServiceMessenger) ReadMessageFromClient(ctx context.Context, client *Client) {
 	defer s.MessengerHub.onDisconnect(ctx, client.ID)
 
+	s.Log.Info("ws connected", "client.ID", client.ID)
+
 	for {
-		var msg Message
-		if err := client.Conn.ReadJSON(&msg); err != nil {
+		var raw json.RawMessage
+		if err := client.Conn.ReadJSON(&raw); err != nil {
 			if ctx.Err() != nil {
 				return
 			}
 			s.Log.Error("error with reading message", "error", err)
 			return
+		}
+
+		s.Log.Debug("inbound raw", "session", client.ID, "json", string(raw))
+
+		var in inbound.InboundMessage
+		if err := json.Unmarshal(raw, &in); err != nil {
+			s.Log.Error("error with unmarshal inbound message", "json", string(raw), "error", err)
+			continue
 		}
 
 		clientID, err := gocql.ParseUUID(client.ID)
@@ -387,56 +453,112 @@ func (s *ServiceMessenger) ReadMessageFromClient(ctx context.Context, client *Cl
 			return
 		}
 
-		switch msg.Operation {
+		chatID := inbound.ParseUUID(in.Message.ChatID)
+		messageID := inbound.ParseSnowflake(in.Message.ID)
+		replyToID := inbound.ParseSnowflake(in.Message.ReplyToID)
+		createdAt := inbound.ParseTime(in.Message.CreatedAt)
+
+		switch in.Operation {
 		case "switch_community":
-			s.MessengerHub.onSwitchChat(ctx, msg.Message.SenderID, msg.Message.ChatID)
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("switch_community: empty chat_id, skip")
+				continue
+			}
+			s.MessengerHub.onSwitchChat(ctx, clientID, chatID)
+
 		case "read":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
 			s.MessengerHub.onRead(ctx, dto.ReadMessage{
-				ChatID:    msg.Message.ChatID,
+				ChatID:    chatID,
 				UserID:    clientID,
-				MessageID: msg.Message.ID,
+				MessageID: messageID,
 				At:        time.Now(),
 			})
+
 		case "send":
+			if chatID == (gocql.UUID{}) || in.Message.Message == "" {
+				s.Log.Warn("send: empty chat_id or message, skip")
+				continue
+			}
 			s.MessengerHub.onSendMessage(ctx, dto.AddMessage{
-				ChatID:   msg.Message.ChatID,
+				ChatID:   chatID,
 				SenderID: clientID,
-				Message:  msg.Message.Message,
+				Message:  in.Message.Message,
 			})
+
 		case "update":
+			if chatID == (gocql.UUID{}) || messageID == 0 {
+				s.Log.Warn("update: empty chat_id or message id, skip")
+				continue
+			}
 			s.MessengerHub.onUpdateMesage(ctx, dto.UpdateMessage{
-				ID:        msg.Message.ID,
-				ChatID:    msg.Message.ChatID,
+				ID:        messageID,
+				ChatID:    chatID,
 				SenderID:  clientID,
-				Message:   msg.Message.Message,
-				ReplyToID: msg.Message.ReplyToID,
-				CreatedAt: msg.Message.CreatedAt,
+				Message:   in.Message.Message,
+				ReplyToID: replyToID,
+				CreatedAt: createdAt,
 			})
+
 		case "delete":
+			if chatID == (gocql.UUID{}) || messageID == 0 {
+				s.Log.Warn("delete: empty chat_id or message id, skip")
+				continue
+			}
 			s.MessengerHub.onDeleteMessage(ctx, dto.DeleteMessage{
-				ID:       msg.Message.ID,
-				ChatID:   msg.Message.ChatID,
+				ID:       messageID,
+				ChatID:   chatID,
 				SenderID: clientID,
 			})
+
 		case "send_reaction":
+			if chatID == (gocql.UUID{}) || messageID == 0 || in.Reaction == nil {
+				s.Log.Warn("send_reaction: missing fields, skip")
+				continue
+			}
+			var reaction dto.Reaction
+			if err := json.Unmarshal(in.Reaction, &reaction); err != nil {
+				s.Log.Error("send_reaction: invalid reaction", "error", err, "raw", string(in.Reaction))
+				continue
+			}
 			s.MessengerHub.onSendReaction(ctx, dto.Reaction{
-				ChatID:    msg.Message.ChatID,
-				MessageID: msg.Message.ID,
+				ChatID:    chatID,
+				MessageID: messageID,
 				UserID:    clientID,
-				Reaction:  msg.Reaction.Reaction,
+				Reaction:  reaction.Reaction,
 				SendedAt:  time.Now(),
 			})
+
 		case "delete_reaction":
-			s.MessengerHub.onDeleteReaction(ctx, msg.Reaction.ID, msg.Message.ChatID, clientID, msg.Message.ID)
+			if chatID == (gocql.UUID{}) || messageID == 0 {
+				s.Log.Warn("delete_reaction: missing fields, skip")
+				continue
+			}
+			var reaction dto.Reaction
+			if err := json.Unmarshal(in.Reaction, &reaction); err != nil {
+				s.Log.Error("delete_reaction: invalid reaction", "error", err, "raw", string(in.Reaction))
+				continue
+			}
+			s.MessengerHub.onDeleteReaction(ctx, reaction.ID, chatID, clientID, messageID, reaction.Reaction)
+
 		case "typing_start":
-			if s.MessengerHub.Redis != nil {
-				s.MessengerHub.setUserTyping(ctx, clientID, msg.Message.ChatID)
-				go s.MessengerHub.notifySubscribers(ctx, clientID, "typing", msg.Message.ChatID)
+			if s.MessengerHub.Redis == nil || chatID == (gocql.UUID{}) {
+				continue
 			}
+			s.MessengerHub.setUserTyping(ctx, clientID, chatID)
+			go s.MessengerHub.notifySubscribers(ctx, clientID, "typing", chatID)
+
 		case "typing_stop":
-			if s.MessengerHub.Redis != nil {
-				s.MessengerHub.clearUserTyping(ctx, clientID)
+			if s.MessengerHub.Redis == nil {
+				continue
 			}
+			s.MessengerHub.clearUserTyping(ctx, clientID)
+
+		default:
+			s.Log.Warn("unknown operation", "operation", in.Operation)
 		}
 	}
 }
@@ -506,7 +628,7 @@ func (s *ServiceMessenger) Handshake(ctx *gin.Context) {
 	subscribers, err := s.GetSubscribers(ctx.Request.Context(), userID)
 
 	client := &Client{
-		ID:   sessionID,
+		ID:   userID.String(),
 		Conn: wsConn,
 		Send: make(chan Message, 256),
 	}
@@ -610,6 +732,20 @@ func (s *ServiceMessenger) LinkPreview(ctx *gin.Context) {
 //	@Failure		500				{object}	map[string]interface{}	"Internal server error"	example({"error":"failed to get messages"})
 //	@Router			/ws/messages/{chat_id} [get]
 func (s *ServiceMessenger) GetAllMessageFromChat(ctx *gin.Context) {
+	payload, err := tokens.Verify(ctx.Request.Header.Get("Authorization"), []byte(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		s.Log.Error("error with verify jwt user token: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, err := gocql.ParseUUID(payload.ID.String())
+	if err != nil {
+		s.Log.Error("error with parsing jwt token from header: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	chatID, err := gocql.ParseUUID(ctx.Param("chat_id"))
 	if err != nil {
 		s.Log.Error("error with parsing chat id uuid: ", "error", err)
@@ -617,7 +753,7 @@ func (s *ServiceMessenger) GetAllMessageFromChat(ctx *gin.Context) {
 		return
 	}
 
-	messages, err := s.Repository.SelectMessagesByChatID(ctx.Request.Context(), chatID)
+	messages, err := s.Repository.SelectMessagesByChatID(ctx.Request.Context(), chatID, userID)
 	if err != nil {
 		s.Log.Error("error with selecting all messages from chat: ", "error", err)
 		ctx.JSON(http.StatusInternalServerError, err)

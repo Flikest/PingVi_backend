@@ -3,6 +3,7 @@ package servicehttp
 import (
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
@@ -89,16 +90,35 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 
 	// ---------- channels ----------
 	for _, channel := range channels {
-		lastMessage, err := s.Repository.SelectLastMessageByChatID(ctx.Request.Context(), channel.ID)
+		directorys, err := s.Repository.SelectAllDirectorys(ctx.Request.Context(), channel.ID)
 		if err != nil {
-			s.Log.Error("error with select last message by chat id: ", "error", err)
+			s.Log.Error("error with selecting channel directorys: ", "error", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err})
+			return
+		}
+
+		topics, err := s.Repository.SelectTopicsFromChannel(ctx.Request.Context(), channel.ID)
+		if err != nil {
+			s.Log.Error("error with selecting channel topics: ", "error", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err})
+			return
+		}
+
+		topicIDs := make([]gocql.UUID, 0, len(topics))
+		for _, t := range topics {
+			topicIDs = append(topicIDs, t.ID)
+		}
+
+		lastMessage, err := s.Repository.SelectLastMessageByTopicIDs(ctx.Request.Context(), topicIDs)
+		if err != nil {
+			s.Log.Error("error with select last message by topic ids: ", "error", err)
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 
-		unread, err := s.Repository.SelectUnreadCountMessage(ctx.Request.Context(), userID, channel.ID)
+		unread, err := s.Repository.SelectUnreadCountByTopicIDs(ctx.Request.Context(), userID, topicIDs)
 		if err != nil {
-			s.Log.Error("error with select unread messages count: ", "error", err)
+			s.Log.Error("error with select unread count by topic ids: ", "error", err)
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
@@ -111,14 +131,30 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 		}
 
 		lastMsgText := ""
+		sendedAt := time.Time{}
 		if lastMessage != nil {
 			lastMsgText = lastMessage.Message
+			sendedAt = lastMessage.CreatedAt
+		}
+
+		snapshotChannel := dto.SnapshotChannel{
+			ID:          channel.ID,
+			Name:        channel.Name,
+			Description: channel.Description,
+			Directorys:  directorys,
+			Topics:      topics,
+			OwnerID:     channel.OwnerID,
+			IconURLs:    channel.IconURLs,
+			IsPublic:    channel.IsPublic,
+			CreatedAt:   channel.CreatedAt,
+			UpdatedAt:   channel.UpdatedAt,
 		}
 
 		communities = append(communities, dto.StartСommunitiesData{
 			Type:           "channel",
-			Communities:    channel,
+			Communities:    snapshotChannel,
 			LastMessage:    lastMsgText,
+			SendedAt:       sendedAt,
 			IsBot:          false,
 			IsMuted:        isMuted,
 			UnreadMessages: int(unread),

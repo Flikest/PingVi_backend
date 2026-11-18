@@ -113,7 +113,7 @@ func (s *ServiceMessenger) CreateDirectory(ctx *gin.Context) {
 //	@Failure		500				{object}	map[string]interface{}	"Internal server error"	example({"error":"failed to get directories"})
 //	@Router			/directorys/{channel_id} [get]
 func (s *ServiceMessenger) SelectAllDirectorys(ctx *gin.Context) {
-	channelID, err := uuid.Parse(ctx.Param("channel_id"))
+	channelID, err := gocql.ParseUUID(ctx.Param("channel_id"))
 	if err != nil {
 		s.Log.Error("error with parsing channel uuid, ", "error", err)
 		ctx.JSON(http.StatusBadRequest, "invalid channel id")
@@ -276,7 +276,7 @@ func (s *ServiceMessenger) DeleteDirectory(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.Repository.DeleteDirectory(ctx.Request.Context(), body.ID); err != nil {
+	if err := s.Repository.DeleteDirectory(ctx.Request.Context(), body.ID, body.ChannelID); err != nil {
 		s.Log.Error("error with updating directory: ", "error", err)
 		ctx.JSON(http.StatusInternalServerError, err.Error())
 		return

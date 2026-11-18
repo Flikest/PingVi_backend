@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"time"
@@ -12,133 +13,189 @@ import (
 func (r *RepositoryMessenger) CreatePersonalChat(ctx context.Context, personalChat dto.PersonalChat) (dto.PersonalChat, error) {
 	now := time.Now()
 
-	createPersonalChat := r.Session.ContextQuery(
+	userLow, userHigh := personalChat.User1ID, personalChat.User2ID
+	if bytes.Compare(userLow[:], userHigh[:]) > 0 {
+		userLow, userHigh = userHigh, userLow
+	}
+
+	if err := r.Session.ContextQuery(
 		ctx,
-		`
-		INSERT INTO messenger_keyspace.personal_chats (id, user1_id, user2_id, created_at)
-		VALUES (?, ?, ?, ?)
-		`,
-		[]string{
-			":id",
-			":user1_id",
-			":user2_id",
-			":created_at",
-		}).
+		`INSERT INTO messenger_keyspace.personal_chats (id, user1_id, user2_id, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?)`,
+		[]string{":id", ":user1_id", ":user2_id", ":created_at", ":updated_at"}).
 		BindMap(map[string]interface{}{
 			":id":         personalChat.ID,
 			":user1_id":   personalChat.User1ID,
 			":user2_id":   personalChat.User2ID,
 			":created_at": now,
-		})
-
-	if err := createPersonalChat.ExecRelease(); err != nil {
-		r.Log.Error("error with inserting personalChat")
+			":updated_at": now,
+		}).ExecRelease(); err != nil {
+		r.Log.Error("error with inserting personalChat: ", "error", err)
 		return dto.PersonalChat{}, err
 	}
-	personalChat.CreatedAt = now
 
+	if err := r.Session.ContextQuery(
+		ctx,
+		`INSERT INTO messenger_keyspace.personal_chats_by_pair (user_low, user_high, chat_id, created_at)
+		 VALUES (?, ?, ?, ?)`,
+		[]string{":user_low", ":user_high", ":chat_id", ":created_at"}).
+		BindMap(map[string]interface{}{
+			":user_low":   userLow,
+			":user_high":  userHigh,
+			":chat_id":    personalChat.ID,
+			":created_at": now,
+		}).ExecRelease(); err != nil {
+		r.Log.Error("error with inserting personalChat to by_pair: ", "error", err)
+		return dto.PersonalChat{}, err
+	}
+
+	insertByUser := func(userID, peerID gocql.UUID) error {
+		return r.Session.ContextQuery(
+			ctx,
+			`INSERT INTO messenger_keyspace.personal_chats_by_user (user_id, chat_id, peer_id, created_at)
+			 VALUES (?, ?, ?, ?)`,
+			[]string{":user_id", ":chat_id", ":peer_id", ":created_at"}).
+			BindMap(map[string]interface{}{
+				":user_id":    userID,
+				":chat_id":    personalChat.ID,
+				":peer_id":    peerID,
+				":created_at": now,
+			}).ExecRelease()
+	}
+
+	if err := insertByUser(personalChat.User1ID, personalChat.User2ID); err != nil {
+		r.Log.Error("error with inserting personalChat to by_user (user1): ", "error", err)
+		return dto.PersonalChat{}, err
+	}
+	if err := insertByUser(personalChat.User2ID, personalChat.User1ID); err != nil {
+		r.Log.Error("error with inserting personalChat to by_user (user2): ", "error", err)
+		return dto.PersonalChat{}, err
+	}
+
+	personalChat.CreatedAt = now
 	return personalChat, nil
 }
 
 func (r *RepositoryMessenger) SelectPersonalChatMemberIdsByUserId(ctx context.Context, userID gocql.UUID) ([]gocql.UUID, error) {
-	var chats1, chats2 []dto.PersonalChat
-
-	// Пользователь как user1
-	q1 := r.Session.ContextQuery(
+	query := r.Session.ContextQuery(
 		ctx,
-		`SELECT * FROM messenger_keyspace.personal_chats WHERE user1_id = :uid`,
-		[]string{":uid"},
-	).BindMap(map[string]interface{}{":uid": userID})
-	if err := q1.SelectRelease(&chats1); err != nil {
-		r.Log.Error("error with selecting personal chats (user1): ", "error", err)
+		`SELECT peer_id FROM messenger_keyspace.personal_chats_by_user WHERE user_id = ?`,
+		[]string{":user_id"}).
+		BindMap(map[string]interface{}{":user_id": userID})
+
+	var peerIDs []gocql.UUID
+	if err := query.SelectRelease(&peerIDs); err != nil {
+		r.Log.Error("error with selecting personal chat peer ids: ", "error", err)
 		return nil, err
 	}
-
-	// Пользователь как user2
-	q2 := r.Session.ContextQuery(
-		ctx,
-		`SELECT * FROM messenger_keyspace.personal_chats WHERE user2_id = :uid`,
-		[]string{":uid"},
-	).BindMap(map[string]interface{}{":uid": userID})
-	if err := q2.SelectRelease(&chats2); err != nil {
-		r.Log.Error("error with selecting personal chats (user2): ", "error", err)
-		return nil, err
-	}
-
-	chats := append(chats1, chats2...)
-
-	result := make([]gocql.UUID, 0, len(chats))
-	for _, chat := range chats {
-		if chat.User1ID == userID {
-			result = append(result, chat.User2ID)
-		} else {
-			result = append(result, chat.User1ID)
-		}
-	}
-
-	return result, nil
+	return peerIDs, nil
 }
 
 func (r *RepositoryMessenger) SelectPersonalChats(ctx context.Context, userID gocql.UUID) ([]dto.PersonalChatResponse, error) {
-	var chats1, chats2 []dto.PersonalChat
+	query := r.Session.ContextQuery(
+		ctx,
+		`SELECT chat_id, peer_id, created_at
+		 FROM messenger_keyspace.personal_chats_by_user
+		 WHERE user_id = ?`,
+		[]string{":user_id"}).
+		BindMap(map[string]interface{}{":user_id": userID})
 
-	// Пользователь как user1
-	q1 := r.Session.ContextQuery(ctx,
-		`SELECT * FROM messenger_keyspace.personal_chats WHERE user1_id = :uid`,
-		[]string{":uid"},
-	).BindMap(map[string]interface{}{":uid": userID})
-	if err := q1.SelectRelease(&chats1); err != nil {
-		r.Log.Error("error with selecting personal chats (user1): ", "error", err)
+	var rows []struct {
+		ChatID    gocql.UUID `cql:"chat_id"`
+		PeerID    gocql.UUID `cql:"peer_id"`
+		CreatedAt time.Time  `cql:"created_at"`
+	}
+	if err := query.SelectRelease(&rows); err != nil {
+		r.Log.Error("error with selecting personal chats by user: ", "error", err)
 		return nil, err
 	}
 
-	// Пользователь как user2
-	q2 := r.Session.ContextQuery(ctx,
-		`SELECT * FROM messenger_keyspace.personal_chats WHERE user2_id = :uid`,
-		[]string{":uid"},
-	).BindMap(map[string]interface{}{":uid": userID})
-	if err := q2.SelectRelease(&chats2); err != nil {
-		r.Log.Error("error with selecting personal chats (user2): ", "error", err)
-		return nil, err
-	}
-
-	personalChats := append(chats1, chats2...)
-
-	response := make([]dto.PersonalChatResponse, 0, len(personalChats))
-	for _, chat := range personalChats {
-		var id gocql.UUID
-		if chat.User1ID == userID {
-			id = chat.User2ID
-		} else {
-			id = chat.User1ID
-		}
+	response := make([]dto.PersonalChatResponse, 0, len(rows))
+	for _, row := range rows {
 		response = append(response, dto.PersonalChatResponse{
-			ID:        chat.ID,
-			UserID:    id,
-			CreatedAt: chat.CreatedAt,
+			ID:        row.ChatID,
+			UserID:    row.PeerID,
+			CreatedAt: row.CreatedAt,
 		})
 	}
-
 	return response, nil
 }
 
 func (r *RepositoryMessenger) DeletePersonalChat(ctx context.Context, personalChat dto.DeletePersonalChat) (gocql.UUID, error) {
-	deletePersonalChat := r.Session.ContextQuery(
+	q := r.Session.ContextQuery(
+		ctx,
+		`SELECT user1_id, user2_id FROM messenger_keyspace.personal_chats WHERE id = ?`,
+		[]string{":id"}).
+		BindMap(map[string]interface{}{":id": personalChat.ID})
+
+	var row struct {
+		User1ID gocql.UUID `cql:"user1_id"`
+		User2ID gocql.UUID `cql:"user2_id"`
+	}
+	if err := q.Scan(&row.User1ID, &row.User2ID); err != nil {
+		r.Log.Error("error with selecting personal chat for delete: ", "error", err)
+		return gocql.UUID{}, err
+	}
+
+	userLow, userHigh := row.User1ID, row.User2ID
+	if bytes.Compare(userLow[:], userHigh[:]) > 0 {
+		userLow, userHigh = userHigh, userLow
+	}
+
+	if err := r.Session.ContextQuery(
 		ctx,
 		`DELETE FROM messenger_keyspace.personal_chats WHERE id=?`,
-		[]string{
-			":id",
-		}).
-		BindMap(map[string]interface{}{
-			":id": personalChat.ID,
-		})
-
-	if err := deletePersonalChat.ExecRelease(); err != nil {
+		[]string{":id"}).
+		BindMap(map[string]interface{}{":id": personalChat.ID}).
+		ExecRelease(); err != nil {
 		r.Log.Error("error with deleting personal chat: ", "error", err)
 		return gocql.UUID{}, err
 	}
 
+	if err := r.Session.ContextQuery(
+		ctx,
+		`DELETE FROM messenger_keyspace.personal_chats_by_pair WHERE user_low=? AND user_high=?`,
+		[]string{":user_low", ":user_high"}).
+		BindMap(map[string]interface{}{
+			":user_low":  userLow,
+			":user_high": userHigh,
+		}).ExecRelease(); err != nil {
+		r.Log.Error("error with deleting personal chat from by_pair: ", "error", err)
+		return gocql.UUID{}, err
+	}
+
+	for _, pair := range [][2]gocql.UUID{{row.User1ID, personalChat.ID}, {row.User2ID, personalChat.ID}} {
+		if err := r.Session.ContextQuery(
+			ctx,
+			`DELETE FROM messenger_keyspace.personal_chats_by_user WHERE user_id=? AND chat_id=?`,
+			[]string{":user_id", ":chat_id"}).
+			BindMap(map[string]interface{}{
+				":user_id": pair[0],
+				":chat_id": pair[1],
+			}).ExecRelease(); err != nil {
+			r.Log.Error("error with deleting personal chat from by_user: ", "error", err)
+			return gocql.UUID{}, err
+		}
+	}
+
 	return personalChat.ID, nil
+}
+
+func (r *RepositoryMessenger) SelectPersonalChatUsers(
+	ctx context.Context, chatID gocql.UUID,
+) (gocql.UUID, gocql.UUID, error) {
+	query := r.Session.ContextQuery(
+		ctx,
+		`SELECT user1_id, user2_id FROM messenger_keyspace.personal_chats WHERE id=?`,
+		[]string{":id"}).
+		BindMap(map[string]interface{}{":id": chatID})
+
+	var user1ID, user2ID gocql.UUID
+	if err := query.Scan(&user1ID, &user2ID); err != nil {
+		r.Log.Error("error with selecting user1 and user2 from personal chat", "error", err)
+		return gocql.UUID{}, gocql.UUID{}, err
+	}
+	return user1ID, user2ID, nil
 }
 
 func (r *RepositoryMessenger) IsBelongsToChat(ctx context.Context, userID, chatID gocql.UUID) (bool, error) {
@@ -148,20 +205,16 @@ func (r *RepositoryMessenger) IsBelongsToChat(ctx context.Context, userID, chatI
 		[]string{":id"},
 	).BindMap(map[string]interface{}{":id": chatID})
 
-	var row struct {
-		User1ID gocql.UUID `cql:"user1_id"`
-		User2ID gocql.UUID `cql:"user2_id"`
-	}
-
-	if err := query.SelectRelease(&row); err != nil {
+	var user1ID, user2ID gocql.UUID
+	if err := query.Scan(&user1ID, &user2ID); err != nil {
+		if errors.Is(err, gocql.ErrNotFound) {
+			return false, gocql.ErrNotFound
+		}
 		r.Log.Error("error with selecting user1 and user2 from personal chat", "error", err)
 		return false, err
 	}
-
-	if userID != row.User1ID && userID != row.User2ID {
-		r.Log.Warn("not enough rights")
+	if userID != user1ID && userID != user2ID {
 		return false, errors.New("not enough rights")
 	}
-
 	return true, nil
 }

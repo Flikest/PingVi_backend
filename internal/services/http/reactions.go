@@ -4,13 +4,13 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
+	"github.com/gocql/gocql"
 )
 
 func (s *ServiceMessenger) GetAllReactionsFromChat(ctx *gin.Context) {
 	chatIDStr := ctx.Param("chat_id")
 
-	chatID, err := uuid.Parse(chatIDStr)
+	chatID, err := gocql.ParseUUID(chatIDStr)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid chat id"})
 		return

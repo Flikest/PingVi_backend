@@ -10,6 +10,7 @@ import (
 
 	pb "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
+	systemmessage "github.com/Flikest/PingVi_backend/pkg/system_message"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/gin-gonic/gin"
 	"github.com/gocql/gocql"
@@ -106,10 +107,14 @@ func (s *ServiceMessenger) CreateGroup(ctx *gin.Context) {
 
 	backgroundCtx := context.WithoutCancel(ctx.Request.Context())
 
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "create_group", dto.Message{
+		ChatID: groupID,
+	})
+
 	s.MessengerHub.onSendMessage(backgroundCtx, dto.AddMessage{
 		ChatID:   groupID,
 		SenderID: gocql.UUID{},
-		Message:  fmt.Sprintf("User %s create this group", response.GetName()),
+		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s create this group", response.GetName())),
 		IsSystem: true,
 	})
 
@@ -176,10 +181,15 @@ func (s *ServiceMessenger) JoinGroup(ctx *gin.Context) {
 		return
 	}
 
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "join_group", dto.Message{
+		ChatID:   groupID,
+		SenderID: userID,
+	})
+
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
 		ChatID:   groupID,
 		SenderID: gocql.UUID{},
-		Message:  fmt.Sprintf("User %s joined the channel", response.GetName()),
+		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s joined the channel", response.GetName())),
 		IsSystem: true,
 	})
 
@@ -255,7 +265,7 @@ func (s *ServiceMessenger) LeaveGroup(ctx *gin.Context) {
 		s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
 			ChatID:   groupID,
 			SenderID: gocql.UUID{},
-			Message:  fmt.Sprintf("channel %s was deleted", groupName),
+			Message:  systemmessage.SystemMessage(fmt.Sprintf("group %s was deleted", groupName)),
 			IsSystem: true,
 		})
 
@@ -278,9 +288,16 @@ func (s *ServiceMessenger) LeaveGroup(ctx *gin.Context) {
 		return
 	}
 
-	s.MessengerHub.onLeaveMember(ctx.Request.Context(), dto.LeaveMemberMessage{
-		ChatID:  groupID,
-		Message: fmt.Sprintf("User %s has left the channel", response.GetName()),
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "leave_group", dto.Message{
+		ChatID:   groupID,
+		SenderID: userID,
+	})
+
+	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
+		ChatID:   groupID,
+		SenderID: gocql.UUID{},
+		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s has left the channel", response.GetName())),
+		IsSystem: true,
 	})
 
 	ctx.JSON(http.StatusOK, userID)
@@ -459,7 +476,7 @@ func (s *ServiceMessenger) KickMemberFromGroup(ctx *gin.Context) {
 		return
 	}
 
-	userName, err := s.Client.GetUserNameByID(ctx.Request.Context(), &pb.GetUserNameByIdRequest{
+	response, err := s.Client.GetUserNameByID(ctx.Request.Context(), &pb.GetUserNameByIdRequest{
 		UserId: body.KickedMemberID.String(),
 	})
 
@@ -469,7 +486,7 @@ func (s *ServiceMessenger) KickMemberFromGroup(ctx *gin.Context) {
 		return
 	}
 
-	systemMessage := fmt.Sprintf("user %s was kicked from the group", userName)
+	systemMessage := fmt.Sprintf("user %s was kicked from the group", response.GetName())
 
 	if err := s.Repository.DeleteGroupMember(ctx.Request.Context(), body.GroupID, body.MemberID); err != nil {
 		s.Log.Error("error with deleting member from group: ", "error", err)
@@ -477,11 +494,18 @@ func (s *ServiceMessenger) KickMemberFromGroup(ctx *gin.Context) {
 		return
 	}
 
-	s.MessengerHub.onKickMember(ctx.Request.Context(), dto.KickMemberMessage{
-		UserID:  body.KickedMemberID,
-		ChatID:  body.GroupID,
-		Message: systemMessage,
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "kick_group", dto.Message{
+		SenderID: gocql.UUID{},
+		ChatID:   body.GroupID,
 	})
+
+	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
+		SenderID: gocql.UUID{},
+		ChatID:   body.GroupID,
+		Message:  systemmessage.SystemMessage(systemMessage),
+		IsSystem: true,
+	})
+
 	ctx.JSON(http.StatusOK, body.GroupID)
 }
 
@@ -623,10 +647,14 @@ func (s *ServiceMessenger) UpdateGroup(ctx *gin.Context) {
 		return
 	}
 
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "update_group", dto.Message{
+		ChatID: body.ID,
+	})
+
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
 		ChatID:   group.ID,
 		SenderID: gocql.UUID{},
-		Message:  fmt.Sprintf("User %s changed the group", response.GetName()),
+		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s changed the group", response.GetName())),
 		IsSystem: true,
 	})
 
@@ -690,7 +718,7 @@ func (s *ServiceMessenger) DeleteGroup(ctx *gin.Context) {
 		return
 	}
 
-	s.MessengerHub.onDeleteChat(ctx.Request.Context(), dto.DeleteChatMessage{
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "delete_group", dto.Message{
 		ChatID: body.ID,
 	})
 

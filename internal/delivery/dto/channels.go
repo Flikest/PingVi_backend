@@ -6,6 +6,19 @@ import (
 	"github.com/gocql/gocql"
 )
 
+type SnapshotChannel struct {
+	ID          gocql.UUID  `json:"id"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Directorys  []Directory `json:"directorys"`
+	Topics      []Topic     `json:"topics"`
+	OwnerID     gocql.UUID  `json:"owner_id"`
+	IconURLs    []string    `json:"icon_urls"`
+	IsPublic    bool        `json:"is_public"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
 type Channel struct {
 	ID          gocql.UUID `json:"id"          db:"id"`
 	Name        string     `json:"name"        db:"name"`

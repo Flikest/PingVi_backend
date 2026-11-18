@@ -9,7 +9,7 @@ import (
 type Topic struct {
 	ID          gocql.UUID `json:"id"`
 	ChannelId   gocql.UUID `json:"channel_id"`
-	DirectoryID string     `json:"directory_id"`
+	DirectoryID gocql.UUID `json:"directory_id"`
 	Name        string     `json:"name"`
 	TopicType   string     `json:"topic_type"`
 	Position    int        `json:"position"`
@@ -19,12 +19,13 @@ type Topic struct {
 }
 
 type CreateTopic struct {
-	UserID    gocql.UUID `json:"user_id"`
-	ChannelId gocql.UUID `json:"channel_id"`
-	Name      string     `json:"name"`
-	TopicType string     `json:"topic_type"`
-	Position  int        `json:"position"`
-	IsPrivate bool       `json:"is_private"`
+	UserID      gocql.UUID `json:"user_id"`
+	ChannelId   gocql.UUID `json:"channel_id"`
+	DirectoryID gocql.UUID `json:"directory_id"`
+	Name        string     `json:"name"`
+	TopicType   string     `json:"topic_type"`
+	Position    int        `json:"position"`
+	IsPrivate   bool       `json:"is_private"`
 }
 
 type UpdateTopic struct {

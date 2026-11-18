@@ -962,7 +962,21 @@ func (r *RepositorySSO) SelectUserByID(ctx context.Context, userID uuid.UUID) (u
 		WHERE id = $1
 	`
 
-	if err := r.DB.QueryRow(ctx, query, userID).Scan(&user); err != nil {
+	if err := r.DB.QueryRow(ctx, query, userID).Scan(
+		&user.ID,
+		&user.Name,
+		&user.Avatar,
+		&user.Email,
+		&user.ProfileStatus,
+		&user.Description,
+		&user.RiskProfile,
+		&user.IsPrivate,
+		&user.IsActivated,
+		&user.TwoFactorEnabled,
+		&user.PasswordHash,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	); err != nil {
 		r.Log.Error("error with selecting user by id: ", "error", err)
 		return dto.User{}, err
 	}

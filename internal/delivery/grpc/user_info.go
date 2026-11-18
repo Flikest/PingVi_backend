@@ -76,6 +76,47 @@ func (h *HandlerUserInfo) GetUserIDBySessionID(
 	}, nil
 }
 
+func (h *HandlerUserInfo) GetUsersByIds(
+	ctx context.Context,
+	req *pb.GetUserByIDRequest,
+) (*pb.GetUserByIDResponse, error) {
+	var ids []uuid.UUID
+
+	for _, userID := range req.UserIds {
+		id, err := uuid.Parse(userID)
+		if err != nil {
+			h.Log.Error("error with parsing user id: ", "error", err)
+			return nil, status.Error(codes.InvalidArgument, "invalid user id")
+		}
+
+		ids = append(ids, id)
+	}
+
+	if len(ids) <= 0 {
+		h.Log.Error("invalid user id")
+		return nil, status.Error(codes.InvalidArgument, "invalid user id")
+	}
+
+	users, err := h.Service.GetUsersByIds(ctx, ids)
+	if err != nil {
+		h.Log.Error("error with selecting users by ids: ", "error", err)
+		return nil, status.Error(codes.NotFound, "user not found")
+	}
+
+	response := &pb.GetUserByIDResponse{
+		Users: make([]*pb.UsersInfo, 0, len(users)),
+	}
+	for _, u := range users {
+		response.Users = append(response.Users, &pb.UsersInfo{
+			Id:     u.ID.String(),
+			Name:   u.Name,
+			Avatar: u.Avatar,
+		})
+	}
+
+	return response, nil
+}
+
 func (h *HandlerUserInfo) GetUserByID(
 	ctx context.Context,
 	req *pb.GetUserByIDRequest,

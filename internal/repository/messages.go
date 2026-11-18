@@ -3,86 +3,70 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
 
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	"github.com/bwmarrin/snowflake"
 	"github.com/gocql/gocql"
 )
 
-func (r *RepositoryMessenger) SelectUnreadCountMessage(ctx context.Context, userID, chatID gocql.UUID) (int64, error) {
-	// 1. Позиция прочтения пользователя
-	var lastReadID snowflake.ID
-
+func (r *RepositoryMessenger) SelectUnreadCountMessage(
+	ctx context.Context, userID, chatID gocql.UUID,
+) (int64, error) {
+	// 1) позиция прочтения
+	var lastReadID int64
 	readQuery := r.Session.ContextQuery(
 		ctx,
-		`SELECT last_read_message_id FROM messenger_keyspace.user_read_positions WHERE user_id=? AND chat_id=?`,
-		[]string{":user_id", ":chat_id"},
-	).BindMap(map[string]interface{}{
-		":user_id": userID,
-		":chat_id": chatID,
-	})
+		`SELECT last_read_message_id FROM messenger_keyspace.user_read_positions
+		 WHERE user_id=? AND chat_id=?`,
+		[]string{":user_id", ":chat_id"}).
+		BindMap(map[string]interface{}{
+			":user_id": userID,
+			":chat_id": chatID,
+		})
 
-	var ids []snowflake.ID
-	if err := readQuery.SelectRelease(&ids); err != nil {
-		if errors.Is(err, gocql.ErrNotFound) {
-			r.Log.Warn("no read position found for user, counting all messages as unread",
-				"user_id", userID, "chat_id", chatID)
-			lastReadID = 0
-		} else {
+	if err := readQuery.Scan(&lastReadID); err != nil {
+		if !errors.Is(err, gocql.ErrNotFound) {
 			r.Log.Warn("failed to read last_read_message_id, counting all as unread",
 				"error", err, "user_id", userID, "chat_id", chatID)
-			lastReadID = 0
 		}
-	} else if len(ids) > 0 {
-		lastReadID = ids[0]
+		lastReadID = 0
 	}
 
-	// 2. Все backet_id чата (без DISTINCT)
-	var allBackets []int64
+	// 2) бакеты чата
 	bucketQuery := r.Session.ContextQuery(
 		ctx,
-		`SELECT backet_id FROM messenger_keyspace.messages WHERE chat_id=? ALLOW FILTERING`,
-		[]string{":chat_id"},
-	).BindMap(map[string]interface{}{
-		":chat_id": chatID,
-	})
+		`SELECT backet_id FROM messenger_keyspace.chat_backets WHERE chat_id=?`,
+		[]string{":chat_id"}).
+		BindMap(map[string]interface{}{":chat_id": chatID})
 
-	if err := bucketQuery.SelectRelease(&allBackets); err != nil {
-		r.Log.Error("error getting backet_ids", "error", err)
+	var buckets []int64
+	if err := bucketQuery.SelectRelease(&buckets); err != nil {
+		r.Log.Error("error getting backet_ids: ", "error", err)
 		return 0, err
 	}
-
-	if len(allBackets) == 0 {
+	if len(buckets) == 0 {
 		return 0, nil
 	}
 
-	// 3. Дедупликация backet_id в Go
-	seen := make(map[int64]struct{}, len(allBackets))
-	buckets := make([]int64, 0, len(allBackets))
-	for _, b := range allBackets {
-		if _, ok := seen[b]; !ok {
-			seen[b] = struct{}{}
-			buckets = append(buckets, b)
-		}
-	}
-
-	// 4. Считаем непрочитанные по каждому бакету
+	// 3) считаем непрочитанные по каждому бакету
 	var totalUnread int64
 	for _, bucketID := range buckets {
 		countQuery := r.Session.ContextQuery(
 			ctx,
 			`SELECT COUNT(*) FROM messenger_keyspace.messages
-             WHERE chat_id=? AND backet_id=? AND id>?`,
-			[]string{":chat_id", ":backet_id", ":last_read_id"},
-		).BindMap(map[string]interface{}{
-			":chat_id":      chatID,
-			":backet_id":    bucketID,
-			":last_read_id": lastReadID,
-		})
+			 WHERE chat_id=? AND backet_id=? AND id>?`,
+			[]string{":chat_id", ":backet_id", ":last_read_id"}).
+			BindMap(map[string]interface{}{
+				":chat_id":      chatID,
+				":backet_id":    bucketID,
+				":last_read_id": lastReadID,
+			})
 
 		var counts []int64
 		if err := countQuery.SelectRelease(&counts); err != nil {
-			r.Log.Error("error counting unread messages in bucket",
+			r.Log.Error("error counting unread messages in bucket: ",
 				"error", err, "bucket", bucketID)
 			return 0, err
 		}
@@ -94,96 +78,79 @@ func (r *RepositoryMessenger) SelectUnreadCountMessage(ctx context.Context, user
 	return totalUnread, nil
 }
 
-func (r *RepositoryMessenger) SelectLastMessageByChatID(ctx context.Context, chatID gocql.UUID) (*dto.Message, error) {
-	var buckets []int64
+func (r *RepositoryMessenger) SelectLastMessageByChatID(
+	ctx context.Context, chatID gocql.UUID,
+) (*dto.Message, error) {
+	// 1) максимальный бакет
 	bucketQuery := r.Session.ContextQuery(
 		ctx,
-		`SELECT backet_id FROM messenger_keyspace.messages WHERE chat_id = ? ALLOW FILTERING`,
-		[]string{":chat_id"},
-	).BindMap(map[string]interface{}{
-		":chat_id": chatID,
-	})
+		`SELECT backet_id FROM messenger_keyspace.chat_backets WHERE chat_id=?`,
+		[]string{":chat_id"}).
+		BindMap(map[string]interface{}{":chat_id": chatID})
 
+	var buckets []int64
 	if err := bucketQuery.SelectRelease(&buckets); err != nil {
-		r.Log.Error("error getting backet_ids", "error", err)
+		r.Log.Error("error getting backet_ids: ", "error", err)
 		return nil, err
 	}
-
 	if len(buckets) == 0 {
 		return nil, nil
 	}
 
-	// дедупликация
-	seen := make(map[int64]struct{}, len(buckets))
-	uniqueBuckets := make([]int64, 0, len(buckets))
+	// последний бакет — максимальный (backet_id = id/10000 монотонен)
+	var lastBucket int64
 	for _, b := range buckets {
-		if _, ok := seen[b]; !ok {
-			seen[b] = struct{}{}
-			uniqueBuckets = append(uniqueBuckets, b)
+		if b > lastBucket {
+			lastBucket = b
 		}
 	}
 
-	var lastMessage *dto.Message
-	var maxID snowflake.ID = 0
-
-	for _, bucketID := range uniqueBuckets {
-		var messages []dto.Message
-		msgQuery := r.Session.ContextQuery(
-			ctx,
-			`SELECT id, chat_id, backet_id, sender_id, message, reply_to_id, created_at, updated_at
-             FROM messenger_keyspace.messages
-             WHERE chat_id=? AND backet_id=?
-             ORDER BY id DESC LIMIT 1`,
-			[]string{":chat_id", ":backet_id"},
-		).BindMap(map[string]interface{}{
+	// 2) последнее сообщение из последнего бакета
+	var messages []dto.Message
+	msgQuery := r.Session.ContextQuery(
+		ctx,
+		`SELECT id, chat_id, backet_id, sender_id, message, reply_to_id, created_at, updated_at
+		 FROM messenger_keyspace.messages
+		 WHERE chat_id=? AND backet_id=?
+		 ORDER BY id DESC LIMIT 1`,
+		[]string{":chat_id", ":backet_id"}).
+		BindMap(map[string]interface{}{
 			":chat_id":   chatID,
-			":backet_id": bucketID,
+			":backet_id": lastBucket,
 		})
 
-		if err := msgQuery.SelectRelease(&messages); err != nil {
-			r.Log.Error("error getting last message from backet", "error", err, "backet", bucketID)
-			return nil, err
-		}
-
-		if len(messages) > 0 && messages[0].ID > maxID {
-			maxID = messages[0].ID
-			lastMessage = &messages[0]
-		}
+	if err := msgQuery.SelectRelease(&messages); err != nil {
+		r.Log.Error("error getting last message: ", "error", err)
+		return nil, err
 	}
-
-	return lastMessage, nil
+	if len(messages) == 0 {
+		return nil, nil
+	}
+	return &messages[0], nil
 }
 
 func (r *RepositoryMessenger) DeleteMessagesByChatID(ctx context.Context, chatID gocql.UUID) error {
-	var backets []int64
 	bucketQuery := r.Session.ContextQuery(
 		ctx,
-		`SELECT backet_id FROM messenger_keyspace.messages WHERE chat_id=? ALLOW FILTERING`,
-		[]string{":chat_id"},
-	).BindMap(map[string]interface{}{
-		":chat_id": chatID,
-	})
+		`SELECT backet_id FROM messenger_keyspace.chat_backets WHERE chat_id=?`,
+		[]string{":chat_id"}).
+		BindMap(map[string]interface{}{":chat_id": chatID})
 
-	if err := bucketQuery.SelectRelease(&backets); err != nil {
+	var buckets []int64
+	if err := bucketQuery.SelectRelease(&buckets); err != nil {
 		r.Log.Error("error getting backets for delete: ", "error", err)
 		return err
 	}
 
-	seen := make(map[int64]struct{}, len(backets))
-	for _, b := range backets {
-		if _, ok := seen[b]; ok {
-			continue
-		}
-		seen[b] = struct{}{}
-
+	for _, b := range buckets {
 		del := r.Session.ContextQuery(
 			ctx,
 			`DELETE FROM messenger_keyspace.messages WHERE chat_id=? AND backet_id=?`,
-			[]string{":chat_id", ":backet_id"},
-		).BindMap(map[string]interface{}{
-			":chat_id":   chatID,
-			":backet_id": b,
-		})
+			[]string{":chat_id", ":backet_id"}).
+			BindMap(map[string]interface{}{
+				":chat_id":   chatID,
+				":backet_id": b,
+			})
 
 		if err := del.ExecRelease(); err != nil {
 			r.Log.Error("error with deleting messages bucket: ", "error", err, "backet", b)
@@ -191,52 +158,94 @@ func (r *RepositoryMessenger) DeleteMessagesByChatID(ctx context.Context, chatID
 		}
 	}
 
-	return nil
-}
-
-func (r *RepositoryMessenger) ReadMessage(ctx context.Context, rm dto.ReadMessage) error {
-	readMesage := r.Session.ContextQuery(
+	// почистить chat_backets
+	if err := r.Session.ContextQuery(
 		ctx,
-		`INSERT INTO messenger_keyspace.user_read_positions (user_id, chat_id, last_read_message_id, last_read_time)
-		VALUES (?,?,?,?)`,
-		[]string{
-			":user_id",
-			":chat_id",
-			":last_read_message_id",
-			":last_read_time",
-		}).BindMap(
-		map[string]interface{}{
-			":user_id":              rm.UserID,
-			":chat_id":              rm.ChatID,
-			":last_read_message_id": rm.MessageID,
-			":last_read_time":       rm.At,
-		})
-
-	if err := readMesage.ExecRelease(); err != nil {
-		r.Log.Error("error with inserting last read mesage: ", "error", err)
+		`DELETE FROM messenger_keyspace.chat_backets WHERE chat_id=?`,
+		[]string{":chat_id"}).
+		BindMap(map[string]interface{}{":chat_id": chatID}).
+		ExecRelease(); err != nil {
+		r.Log.Error("error with deleting chat_backets: ", "error", err)
 		return err
 	}
 
 	return nil
 }
 
+func (r *RepositoryMessenger) ReadMessage(ctx context.Context, rm dto.ReadMessage) error {
+	readMessage := r.Session.ContextQuery(
+		ctx,
+		`INSERT INTO messenger_keyspace.user_read_positions
+		 (user_id, chat_id, last_read_message_id, last_read_time)
+		 VALUES (?,?,?,?)`,
+		[]string{
+			":user_id", ":chat_id", ":last_read_message_id", ":last_read_time",
+		}).
+		BindMap(map[string]interface{}{
+			":user_id":              rm.UserID,
+			":chat_id":              rm.ChatID,
+			":last_read_message_id": int64(rm.MessageID),
+			":last_read_time":       rm.At,
+		})
+
+	if err := readMessage.ExecRelease(); err != nil {
+		r.Log.Error("error with inserting last read message: ", "error", err)
+		return err
+	}
+	return nil
+}
+
+func (r *RepositoryMessenger) SelectLastMessageByTopicIDs(ctx context.Context, topicIDs []gocql.UUID) (*dto.Message, error) {
+	if len(topicIDs) == 0 {
+		return nil, nil
+	}
+
+	var best *dto.Message
+	for _, topicID := range topicIDs {
+		msg, err := r.SelectLastMessageByChatID(ctx, topicID)
+		if err != nil {
+			r.Log.Error("error with selecting last message by topic id: ", "error", err, "topicID", topicID)
+			return nil, err
+		}
+		if msg == nil {
+			continue
+		}
+		if best == nil || msg.CreatedAt.After(best.CreatedAt) {
+			best = msg
+		}
+	}
+	return best, nil
+}
+
+func (r *RepositoryMessenger) SelectUnreadCountByTopicIDs(ctx context.Context, userID gocql.UUID, topicIDs []gocql.UUID) (int64, error) {
+	var total int64
+	for _, topicID := range topicIDs {
+		n, err := r.SelectUnreadCountMessage(ctx, userID, topicID)
+		if err != nil {
+			r.Log.Error("error with selecting unread count by topic id: ", "error", err, "topicID", topicID)
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
 func (r *RepositoryMessenger) InsertMessage(ctx context.Context, message dto.Message) error {
+	backetID := int64(message.ID) / 10000
+
 	addMessage := r.Session.ContextQuery(
 		ctx,
-		`INSERT INTO messenger_keyspace.messages (id, chat_id, backet_id, sender_id, message, reply_to_id, created_at)
-		VALUES (?,?,?,?,?,?,?)`,
+		`INSERT INTO messenger_keyspace.messages
+		 (id, chat_id, backet_id, sender_id, message, reply_to_id, created_at)
+		 VALUES (?,?,?,?,?,?,?)`,
 		[]string{
-			":id",
-			":chat_id",
-			":backet_id",
-			":sender_id",
-			":message",
-			":reply_to_id",
-			":created_at"}).
+			":id", ":chat_id", ":backet_id", ":sender_id",
+			":message", ":reply_to_id", ":created_at",
+		}).
 		BindMap(map[string]interface{}{
-			":id":          message.ID,
+			":id":          int64(message.ID),
 			":chat_id":     message.ChatID,
-			":backet_id":   message.ID / 10000,
+			":backet_id":   backetID,
 			":sender_id":   message.SenderID,
 			":message":     message.Message,
 			":reply_to_id": message.ReplyToID,
@@ -248,111 +257,121 @@ func (r *RepositoryMessenger) InsertMessage(ctx context.Context, message dto.Mes
 		return err
 	}
 
+	if err := r.Session.ContextQuery(
+		ctx,
+		`INSERT INTO messenger_keyspace.chat_backets (chat_id, backet_id) VALUES (?, ?)`,
+		[]string{":chat_id", ":backet_id"}).
+		BindMap(map[string]interface{}{
+			":chat_id":   message.ChatID,
+			":backet_id": backetID,
+		}).ExecRelease(); err != nil {
+		r.Log.Error("error with inserting chat_backet: ", "error", err)
+		return err
+	}
+
 	return nil
 }
 
-func (r *RepositoryMessenger) SelectMessagesByChatID(ctx context.Context, chatID gocql.UUID) ([]dto.Message, error) {
-	q := r.Session.ContextQuery(
+func (r *RepositoryMessenger) SelectMessagesByChatID(
+	ctx context.Context, chatID, userID gocql.UUID,
+) ([]dto.Message, error) {
+	bucketQuery := r.Session.ContextQuery(
 		ctx,
-		`SELECT id, chat_id, backet_id, sender_id, message, reply_to_id, created_at, updated_at
-         FROM messenger_keyspace.messages
-         WHERE chat_id=? ALLOW FILTERING`,
+		`SELECT backet_id FROM messenger_keyspace.chat_backets WHERE chat_id=?`,
 		[]string{":chat_id"}).
-		BindMap(map[string]interface{}{
-			":chat_id": chatID,
-		})
+		BindMap(map[string]interface{}{":chat_id": chatID})
 
-	var messages []dto.Message
-	if err := q.SelectRelease(&messages); err != nil {
-		r.Log.Error("error with selecting all messages from chat: ", "error", err)
+	var buckets []int64
+	if err := bucketQuery.SelectRelease(&buckets); err != nil {
+		r.Log.Error("error getting backet_ids: ", "error", err)
 		return nil, err
 	}
+	if len(buckets) == 0 {
+		return []dto.Message{}, nil
+	}
 
-	return messages, nil
+	var allMessages []dto.Message
+	for _, bucketID := range buckets {
+		q := r.Session.ContextQuery(
+			ctx,
+			`SELECT id, chat_id, backet_id, sender_id, message, reply_to_id, created_at, updated_at
+			 FROM messenger_keyspace.messages
+			 WHERE chat_id=? AND backet_id=?`,
+			[]string{":chat_id", ":backet_id"}).
+			BindMap(map[string]interface{}{
+				":chat_id":   chatID,
+				":backet_id": bucketID,
+			})
+
+		var messages []dto.Message
+		if err := q.SelectRelease(&messages); err != nil {
+			r.Log.Error("error with selecting messages from bucket: ",
+				"error", err, "backet", bucketID)
+			return nil, err
+		}
+		allMessages = append(allMessages, messages...)
+	}
+
+	for i := range allMessages {
+		allMessages[i].IsMy = allMessages[i].SenderID == userID
+	}
+
+	for i := range allMessages {
+		m := &allMessages[i]
+		fmt.Printf("sender id: %s; bucket id: %s\n", m.SenderID, m.BacketID)
+	}
+
+	sort.Slice(allMessages, func(i, j int) bool {
+		return allMessages[i].ID > allMessages[j].ID
+	})
+
+	return allMessages, nil
 }
 
 func (r *RepositoryMessenger) UpdateMessage(ctx context.Context, message dto.Message) error {
+	backetID := int64(message.ID) / 10000
+
 	updateMessage := r.Session.ContextQuery(
 		ctx,
 		`UPDATE messenger_keyspace.messages
-		SET message=?, updated_at=?
-		WHERE chat_id=? AND backet_id=? AND id=?`,
-		[]string{
-			":message",
-			":updated_at",
-			":chat_id",
-			":backet_id",
-			":id",
-		}).BindMap(map[string]interface{}{
-		":message":    message.Message,
-		":updated_at": message.UpdatedAt,
-		":chat_id":    message.ChatID,
-		":backet_id":  message.ID / 10000,
-		":id":         message.ID,
-	})
+		 SET message=?, updated_at=?
+		 WHERE chat_id=? AND backet_id=? AND id=?`,
+		[]string{":message", ":updated_at", ":chat_id", ":backet_id", ":id"}).
+		BindMap(map[string]interface{}{
+			":message":    message.Message,
+			":updated_at": message.UpdatedAt,
+			":chat_id":    message.ChatID,
+			":backet_id":  backetID,
+			":id":         int64(message.ID),
+		})
 
 	if err := updateMessage.ExecRelease(); err != nil {
 		r.Log.Error("error with updating message: ", "error", err)
 		return err
 	}
-
 	return nil
 }
 
-func (r *RepositoryMessenger) SelectTopicsByChannelID(ctx context.Context, channelID gocql.UUID) ([]dto.Topic, error) {
-	selectTopics := r.Session.ContextQuery(
-		ctx,
-		`SELECT id FROM messenger_keyspace.topics WHERE channel_id=?`,
-		[]string{":channel_id"}).
-		BindMap(map[string]interface{}{
-			":channel_id": channelID,
-		})
+func (r *RepositoryMessenger) DeleteMessage(
+	ctx context.Context,
+	messageID snowflake.ID,
+	chatID, senderID gocql.UUID,
+) error {
+	backetID := int64(messageID) / 10000
 
-	var topicsIDs []dto.Topic
-	if err := selectTopics.SelectRelease(&topicsIDs); err != nil {
-		r.Log.Error("error with selecting topics from channel: ", "error", err)
-		return nil, err
-	}
-
-	return topicsIDs, nil
-}
-
-func (r *RepositoryMessenger) SelectPersonalChatUsers(ctx context.Context, chatID gocql.UUID) (gocql.UUID, gocql.UUID, error) {
-	selectUsersFromPersonalChat := r.Session.ContextQuery(
-		ctx,
-		`SELECT user1_id, user2_id FROM messenger_keyspace.personal_chats WHERE id=?`,
-		[]string{":id"}).
-		BindMap(map[string]interface{}{
-			":id": chatID,
-		})
-
-	var users struct{ user1ID, user2ID gocql.UUID }
-	if err := selectUsersFromPersonalChat.SelectRelease(&users); err != nil {
-		r.Log.Error("error with selecting user1 and user2 from personal chat", "error", err)
-		return gocql.UUID{}, gocql.UUID{}, err
-	}
-
-	return users.user1ID, users.user2ID, nil
-}
-
-func (r *RepositoryMessenger) DeleteMessage(ctx context.Context, messageID snowflake.ID, chatID, senderID gocql.UUID) error {
 	deleteMessage := r.Session.ContextQuery(
 		ctx,
 		`DELETE FROM messenger_keyspace.messages WHERE chat_id=? AND backet_id=? AND id=?`,
-		[]string{
-			":chat_id",
-			":backet_id",
-			":id",
-		}).BindMap(map[string]interface{}{
-		":chat_id":   chatID,
-		":backet_id": messageID / 10000,
-		":id":        messageID,
-	})
+		[]string{":chat_id", ":backet_id", ":id"}).
+		BindMap(map[string]interface{}{
+			":chat_id":   chatID,
+			":backet_id": backetID,
+			":id":        int64(messageID),
+		})
 
 	if err := deleteMessage.ExecRelease(); err != nil {
 		r.Log.Error("error with deleting message: ", "error", err)
 		return err
 	}
-
 	return nil
 }

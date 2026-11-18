@@ -99,7 +99,7 @@ func (h *HandlerBots) GetBotAnswers(
 					IsSystem:  req.MessageData.Message.IsSystem,
 					ReplyToID: replyToID,
 					CreatedAt: createdAt,
-					UpdatedAt: updatedAt,
+					UpdatedAt: &updatedAt,
 				}
 
 				reactionID, err := gocql.ParseUUID(req.MessageData.Reaction.Id)

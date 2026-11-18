@@ -41,6 +41,13 @@ func (s *ServiceMessenger) CreatePersonalChat(ctx *gin.Context) {
 		return
 	}
 
+	personalChatID, err := gocql.RandomUUID()
+	if err != nil {
+		s.Log.Error("error with generating persinal chat id: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
 	var body dto.PersonalChat
 	if err := ctx.BindJSON(&body); err != nil {
 		s.Log.Error("invalid body: ", "error", err)
@@ -48,6 +55,7 @@ func (s *ServiceMessenger) CreatePersonalChat(ctx *gin.Context) {
 		return
 	}
 
+	body.ID = personalChatID
 	body.User1ID = userID
 
 	personalChat, err := s.Repository.CreatePersonalChat(ctx.Request.Context(), body)
@@ -56,6 +64,10 @@ func (s *ServiceMessenger) CreatePersonalChat(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, err)
 		return
 	}
+
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "create_personal_chat", dto.Message{
+		ChatID: personalChatID,
+	})
 
 	ctx.JSON(http.StatusCreated, personalChat)
 }
@@ -118,6 +130,10 @@ func (s *ServiceMessenger) DeletePersonalChat(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, err)
 		return
 	}
+
+	s.MessengerHub.onSendAction(ctx.Request.Context(), "delete_personal_chat", dto.Message{
+		ChatID: body.ID,
+	})
 
 	ctx.JSON(http.StatusOK, chatID)
 }
