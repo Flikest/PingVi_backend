@@ -6,10 +6,12 @@ import (
 	"os"
 	"time"
 
+	pb "github.com/Flikest/PingVi_backend/gen/go/messenger"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	ph "github.com/Flikest/PingVi_backend/pkg/password_hash"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/gin-gonic/gin"
+	"github.com/gocql/gocql"
 	"github.com/google/uuid"
 )
 
@@ -441,19 +443,45 @@ func (s *ServiceSSO) RecoverPassword(ctx *gin.Context) {
 // @Failure      500  {object}  map[string]interface{}  "Internal server error"  example({"error":"failed to get user"})
 // @Router       /{id} [get]
 func (s *ServiceSSO) SelectUserByID(ctx *gin.Context) {
-	userID, err := uuid.Parse(ctx.Param("id"))
+	payload, err := tokens.Verify(ctx.Request.Header.Get("Authorization"), []byte(os.Getenv("JWT_SECRET")))
 	if err != nil {
-		s.Log.Error("error with parsing uuid from param: ", "error", err)
-		ctx.JSON(http.StatusInternalServerError, err)
+		s.Log.Error("error with verify jwt user token: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	user, err := s.Repository.SelectUserByID(ctx.Request.Context(), userID)
+	userID, err := gocql.ParseUUID(payload.ID.String())
 	if err != nil {
-		s.Log.Error("error with selecting user by id: ", "error", err)
-		ctx.JSON(http.StatusInternalServerError, err)
+		s.Log.Error("error with parsing user id: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+
+	peerID, err := gocql.ParseUUID(ctx.Param("id"))
+	if err != nil {
+		s.Log.Error("error with parsing uuid from param: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	user, err := s.Repository.SelectUserByID(ctx.Request.Context(), uuid.UUID(userID))
+	if err != nil {
+		s.Log.Error("error with selecting user by id: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	grpcResponse, err := s.Client.ChatExists(ctx, &pb.GetChatExistsRequest{
+		UserId: userID.String(),
+		PeerId: peerID.String(),
+	})
+	if err != nil {
+		s.Log.Error("error with selecting personal chat exists: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	user.ChatID = grpcResponse.ChatId
 
 	ctx.JSON(http.StatusOK, user)
 }

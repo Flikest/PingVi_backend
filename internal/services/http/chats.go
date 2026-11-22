@@ -3,7 +3,6 @@ package servicehttp
 import (
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
@@ -73,15 +72,10 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			return
 		}
 
-		lastMsgText := ""
-		if lastMessage != nil {
-			lastMsgText = lastMessage.Message
-		}
-
 		communities = append(communities, dto.StartСommunitiesData{
 			Type:           "group",
 			Communities:    group,
-			LastMessage:    lastMsgText,
+			LastMessage:    *lastMessage,
 			IsBot:          false,
 			IsMuted:        isMuted,
 			UnreadMessages: int(unread),
@@ -116,6 +110,17 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			return
 		}
 
+		channelID, err := s.Repository.SelectChannelIDByTopicID(ctx.Request.Context(), lastMessage.ChatID)
+		if err != nil {
+			s.Log.Error("error with selecting channel id by topic id")
+		}
+
+		lastMessage.ChannelID = channelID
+
+		lastMessage.IsSystem = lastMessage.SenderID == gocql.UUID{}
+
+		lastMessage.IsMy = lastMessage.SenderID == userID
+
 		unread, err := s.Repository.SelectUnreadCountByTopicIDs(ctx.Request.Context(), userID, topicIDs)
 		if err != nil {
 			s.Log.Error("error with select unread count by topic ids: ", "error", err)
@@ -128,13 +133,6 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			s.Log.Error("error with select muted in channel members: ", "error", err)
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
-		}
-
-		lastMsgText := ""
-		sendedAt := time.Time{}
-		if lastMessage != nil {
-			lastMsgText = lastMessage.Message
-			sendedAt = lastMessage.CreatedAt
 		}
 
 		snapshotChannel := dto.SnapshotChannel{
@@ -153,8 +151,8 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 		communities = append(communities, dto.StartСommunitiesData{
 			Type:           "channel",
 			Communities:    snapshotChannel,
-			LastMessage:    lastMsgText,
-			SendedAt:       sendedAt,
+			LastMessage:    *lastMessage,
+			SendedAt:       lastMessage.CreatedAt,
 			IsBot:          false,
 			IsMuted:        isMuted,
 			UnreadMessages: int(unread),
@@ -212,15 +210,10 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			pc.Avatar = u.Avatar
 		}
 
-		lastMsgText := ""
-		if lastMessage != nil {
-			lastMsgText = lastMessage.Message
-		}
-
 		communities = append(communities, dto.StartСommunitiesData{
 			Type:           "personal_chat",
 			Communities:    pc,
-			LastMessage:    lastMsgText,
+			LastMessage:    *lastMessage,
 			IsBot:          false,
 			IsMuted:        false,
 			UnreadMessages: int(unread),

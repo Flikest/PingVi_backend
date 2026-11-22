@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +29,18 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-var errNoParticipants = errors.New("no participants found in group or channel")
+const (
+	defaultMessageLimit = 50
+	maxMessageLimit     = 200
+)
+
+var (
+	errNoParticipants        = errors.New("no participants found in group or channel")
+	errInvalidDirection      = errors.New("direction must be 'older' or 'newer'")
+	errInvalidCursor         = errors.New("cursor must be a valid int64")
+	errMissingCursorForNewer = errors.New("cursor is required when direction=newer")
+	errInvalidLimit          = errors.New("limit must be a positive integer")
+)
 
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024 * 2,
@@ -71,6 +83,8 @@ func (c *Client) Push(msg Message) bool {
 	if c.isClosed {
 		return false
 	}
+
+	fmt.Println("isMy: ", msg.Message.IsMy)
 
 	select {
 	case c.Send <- msg:
@@ -172,13 +186,19 @@ func (h *MessengerHub) onRead(ctx context.Context, r dto.ReadMessage) {
 func (h *MessengerHub) onSendMessage(ctx context.Context, msg dto.AddMessage) {
 	messageID := h.Node.Generate()
 
+	channelID, err := h.RepositoryMessenger.SelectChannelIDByTopicID(ctx, msg.ChatID)
+	if err != nil {
+	}
+
 	now := time.Now()
 	message := dto.Message{
 		ID:        messageID,
+		ChannelID: channelID,
 		ChatID:    msg.ChatID,
 		SenderID:  msg.SenderID,
 		Message:   msg.Message,
 		IsSystem:  msg.IsSystem,
+		IsMy:      msg.IsMy,
 		CreatedAt: now,
 		UpdatedAt: &now,
 	}
@@ -357,15 +377,6 @@ func (h *MessengerHub) broadcast(ctx context.Context, message Message) error {
 		return errNoParticipants
 	}
 
-	broadcastChatID := message.Message.ChatID
-	if resolvedChannelID, err := h.RepositoryMessenger.SelectChannelIDByTopicID(ctx, message.Message.ChatID); err == nil {
-		broadcastChatID = resolvedChannelID
-		h.Log.Info("broadcast: resolved topic to channel",
-			"topicID", message.Message.ChatID,
-			"channelID", broadcastChatID,
-		)
-	}
-
 	recipients := make(map[string]struct{}, len(participantsGroup)+len(participantsChannel))
 	for _, m := range participantsGroup {
 		recipients[m.UserID.String()] = struct{}{}
@@ -383,16 +394,14 @@ func (h *MessengerHub) broadcast(ctx context.Context, message Message) error {
 		"onlineClients", len(h.Clients),
 	)
 
-	senderID := message.Message.SenderID.String()
-
 	for userID := range recipients {
 		client, exists := h.Clients[userID]
 		if !exists {
 			continue
 		}
 		msg := message
-		msg.Message.ChatID = broadcastChatID
-		msg.Message.IsMy = userID == senderID
+		msg.Message.IsMy = userID == message.Message.SenderID.String()
+
 		client.Push(msg)
 	}
 
@@ -717,21 +726,58 @@ func (s *ServiceMessenger) LinkPreview(ctx *gin.Context) {
 	})
 }
 
-// GetAllMessageFromChat godoc
+func parseMessageCursor(ctx *gin.Context) (repository.MessageCursor, error) {
+	cursor := repository.MessageCursor{
+		Direction: ctx.DefaultQuery("direction", "older"),
+		Limit:     defaultMessageLimit,
+	}
+
+	if cursor.Direction != "older" && cursor.Direction != "newer" {
+		return cursor, errInvalidDirection
+	}
+
+	if v := ctx.Query("cursor"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return cursor, errInvalidCursor
+		}
+		cursor.CursorID = id
+	}
+
+	if cursor.Direction == "newer" && cursor.CursorID == 0 {
+		return cursor, errMissingCursorForNewer
+	}
+
+	if v := ctx.Query("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return cursor, errInvalidLimit
+		}
+		if n <= 0 {
+			return cursor, errInvalidLimit
+		}
+		if n > maxMessageLimit {
+			n = maxMessageLimit
+		}
+		cursor.Limit = n
+	}
+
+	return cursor, nil
+}
+
+// GetMessageFromChat отдаёт сообщения чата батчами.
 //
-//	@Summary		Get all messages from a chat
-//	@Description	Retrieves all messages from a specific chat (channel, group, or personal chat).
-//	@Tags			messenger-websocket
-//	@Accept			json
-//	@Produce		json
-//	@Security		BearerAuth
-//	@Param			Authorization	header		string					true	"Bearer JWT token"	example("Bearer eyJhbGciOiJIUzI1NiIs...")
-//	@Param			chat_id			path		string					true	"Chat ID"			example("123e4567-e89b-12d3-a456-426614174000")
-//	@Success		200				{array}		dto.Message				"List of messages"
-//	@Failure		400				{object}	map[string]interface{}	"Invalid chat ID"		example({"error":"invalid chat id"})
-//	@Failure		500				{object}	map[string]interface{}	"Internal server error"	example({"error":"failed to get messages"})
-//	@Router			/ws/messages/{chat_id} [get]
-func (s *ServiceMessenger) GetAllMessageFromChat(ctx *gin.Context) {
+// Query-параметры:
+//
+//	direction = "older" (по умолчанию) | "newer"
+//	cursor    = id сообщения-якоря (необязателен для первого запроса)
+//	limit     = размер батча (по умолчанию 50, максимум 200)
+//
+// Логика:
+//   - direction=older, cursor пуст  -> последние N сообщений (новые сверху)
+//   - direction=older, cursor задан -> N сообщений с id < cursor (новые сверху)
+//   - direction=newer, cursor задан -> N сообщений с id > cursor (старые сверху)
+func (s *ServiceMessenger) GetMessageFromChat(ctx *gin.Context) {
 	payload, err := tokens.Verify(ctx.Request.Header.Get("Authorization"), []byte(os.Getenv("JWT_SECRET")))
 	if err != nil {
 		s.Log.Error("error with verify jwt user token: ", "error", err)
@@ -749,18 +795,29 @@ func (s *ServiceMessenger) GetAllMessageFromChat(ctx *gin.Context) {
 	chatID, err := gocql.ParseUUID(ctx.Param("chat_id"))
 	if err != nil {
 		s.Log.Error("error with parsing chat id uuid: ", "error", err)
-		ctx.JSON(http.StatusBadRequest, err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	messages, err := s.Repository.SelectMessagesByChatID(ctx.Request.Context(), chatID, userID)
+	cursor, err := parseMessageCursor(ctx)
 	if err != nil {
-		s.Log.Error("error with selecting all messages from chat: ", "error", err)
-		ctx.JSON(http.StatusInternalServerError, err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	ctx.JSON(http.StatusOK, messages)
+	messages, err := s.Repository.SelectMessagesByChatID(ctx.Request.Context(), chatID, userID, cursor)
+	if err != nil {
+		s.Log.Error("error with selecting messages from chat: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	fmt.Println(messages)
+
+	ctx.JSON(http.StatusOK, dto.MessagesPage{
+		Messages: messages,
+		HasMore:  len(messages) == cursor.Limit,
+	})
 }
 
 // ClearMesagesFromChat godoc

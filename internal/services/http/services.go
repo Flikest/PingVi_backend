@@ -3,6 +3,7 @@ package servicehttp
 import (
 	"log/slog"
 
+	pbMessenger "github.com/Flikest/PingVi_backend/gen/go/messenger"
 	pbUserPermissions "github.com/Flikest/PingVi_backend/gen/go/permissions"
 	pbUserInfo "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/infisical"
@@ -12,6 +13,7 @@ import (
 type ServiceSSO struct {
 	Log        *slog.Logger
 	Repository *repository.RepositorySSO
+	Client     pbMessenger.MessengerClient
 }
 
 type ServiceMessenger struct {
@@ -48,6 +50,7 @@ func NewSSOService(s *ServiceSSO) *ServiceSSO {
 	return &ServiceSSO{
 		Log:        s.Log,
 		Repository: s.Repository,
+		Client:     s.Client,
 	}
 }
 

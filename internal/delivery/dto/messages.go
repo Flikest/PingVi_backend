@@ -14,6 +14,7 @@ type Block struct {
 
 type Message struct {
 	ID        snowflake.ID `db:"id"          json:"id"`
+	ChannelID gocql.UUID   `json:"channel_id"`
 	ChatID    gocql.UUID   `db:"chat_id"     json:"chat_id"`
 	SenderID  gocql.UUID   `db:"sender_id"   json:"sender_id"`
 	Message   string       `db:"message"     json:"message"`
@@ -46,11 +47,18 @@ type ReadMessage struct {
 	At        time.Time    `json:"at"`
 }
 
+type MessagesPage struct {
+	Messages []Message `json:"messages"`
+	HasMore  bool      `json:"has_more"`
+}
+
 type AddMessage struct {
-	ChatID   gocql.UUID `json:"chat_id"`
-	SenderID gocql.UUID `json:"sender_id"`
-	Message  string     `json:"message"`
-	IsSystem bool       `json:"is_system"`
+	ChannelID gocql.UUID `json:"channel_id"`
+	ChatID    gocql.UUID `json:"chat_id"`
+	SenderID  gocql.UUID `json:"sender_id"`
+	Message   string     `json:"message"`
+	IsSystem  bool       `json:"is_system"`
+	IsMy      bool       `json:"is_my"`
 }
 
 type LeaveMemberMessage struct {

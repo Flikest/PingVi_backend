@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package messenger;
+
+option go_package = "./gen/go/messenger";
+
+service messenger {
+    rpc ChatExists(GetChatExistsRequest) returns (GetChatExistsResponse);
+}
+
+message GetChatExistsRequest {
+    string user_id = 1;
+    string peer_id = 2;
+}
+
+message GetChatExistsResponse {
+	string chat_id = 1;
+}

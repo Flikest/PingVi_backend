@@ -13,13 +13,14 @@ import (
 type InboundMessage struct {
 	Operation string          `json:"Operation"`
 	Message   InboundMsgBody  `json:"Message"`
-	Reaction  json.RawMessage `json:"Reaction"` // не парсим — клиент шлёт мусор
+	Reaction  json.RawMessage `json:"Reaction"`
 	Status    string          `json:"Status"`
-	Statuses  json.RawMessage `json:"Statuses"` // объект вместо массива — не парсим
+	Statuses  json.RawMessage `json:"Statuses"`
 }
 
 type InboundMsgBody struct {
 	ID        string          `json:"id"`
+	ChannelID string          `json:"channel_id"`
 	ChatID    string          `json:"chat_id"`
 	SenderID  string          `json:"sender_id"`
 	Message   string          `json:"message"`
@@ -27,7 +28,7 @@ type InboundMsgBody struct {
 	IsMy      bool            `json:"is_my"`
 	IsSystem  bool            `json:"is_system"`
 	ReplyToID string          `json:"reply_to_id"`
-	CreatedAt json.RawMessage `json:"created_at"` // unix millis в строке — не парсим в time.Time
+	CreatedAt json.RawMessage `json:"created_at"`
 	UpdatedAt json.RawMessage `json:"updated_at"`
 }
 

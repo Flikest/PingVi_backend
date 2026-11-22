@@ -9,14 +9,18 @@ import (
 	"github.com/Flikest/PingVi_backend/internal/config"
 	"github.com/Flikest/PingVi_backend/internal/database/redis"
 	"github.com/Flikest/PingVi_backend/internal/database/scylla"
+	deliverygrpc "github.com/Flikest/PingVi_backend/internal/delivery/grpc"
 	deliveryhttp "github.com/Flikest/PingVi_backend/internal/delivery/http"
 	"github.com/Flikest/PingVi_backend/internal/repository"
+	servicegrpc "github.com/Flikest/PingVi_backend/internal/services/grpc"
 	servicehttp "github.com/Flikest/PingVi_backend/internal/services/http"
 	"github.com/Flikest/PingVi_backend/pkg/logger"
 	"github.com/bwmarrin/snowflake"
 	"github.com/joho/godotenv"
 	rkboot "github.com/rookie-ninja/rk-boot/v2"
 	rkgin "github.com/rookie-ninja/rk-gin/v2/boot"
+	rkgrpc "github.com/rookie-ninja/rk-grpc/v2/boot"
+	"google.golang.org/grpc"
 )
 
 //	@title			PingVi messenger
@@ -57,6 +61,7 @@ func main() {
 	boot.Bootstrap(ctx)
 
 	entry := rkgin.GetGinEntry("messenger")
+	grpcEntry := rkgrpc.GetGrpcEntry("messenger")
 
 	scyllaSession := scylla.MustScyllaDBOpen()
 
@@ -92,6 +97,15 @@ func main() {
 		Client:       client,
 		MessengerHub: MessengerHub,
 	})
+
+	messengerGrpcRepository := repository
+	messengerGrpcService := servicegrpc.NewServiceMessenger(log, messengerGrpcRepository)
+
+	grpcEntry.AddRegFuncGrpc(
+		func(s *grpc.Server) {
+			deliverygrpc.RegisterMessengerServer(grpcEntry.Server, messengerGrpcService, log)
+		},
+	)
 
 	_ = deliveryhttp.RegisterMessengerRouter(&deliveryhttp.HandlerMessenger{
 		Router:  entry.Router,

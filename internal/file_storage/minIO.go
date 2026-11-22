@@ -18,13 +18,15 @@ const (
 	BucketEmoji    = "emoji"
 	BucketStickers = "stickers"
 	BucketMedia    = "media"
+	bucketVoice    = "voice-and-rings"
+	buckketFiles   = "files"
 )
 
 // PublicBuckets — все бакеты, к которым нужен публичный read.
 var PublicBuckets = []string{BucketAvatar, BucketEmoji, BucketStickers}
 
 // AllBuckets — все бакеты, которые нужно создать.
-var AllBuckets = []string{BucketAvatar, BucketEmoji, BucketStickers, BucketMedia}
+var AllBuckets = []string{BucketAvatar, BucketEmoji, BucketStickers, BucketMedia, bucketVoice, buckketFiles}
 
 type MinIOConfig struct {
 	Endpoint string

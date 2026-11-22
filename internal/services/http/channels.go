@@ -175,14 +175,16 @@ func (s *ServiceMessenger) CreateChannel(ctx *gin.Context) {
 	}
 
 	s.MessengerHub.onSendAction(ctx.Request.Context(), "create_channel", dto.Message{
-		ChatID: channelID,
+		ChannelID: channelID,
+		ChatID:    topic.ID,
 	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   topic.ID,
-		SenderID: gocql.UUID{},
-		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s create this channel", response.GetName())),
-		IsSystem: true,
+		ChannelID: channelID,
+		ChatID:    topic.ID,
+		SenderID:  gocql.UUID{},
+		Message:   systemmessage.SystemMessage(fmt.Sprintf("User %s create this channel", response.GetName())),
+		IsSystem:  true,
 	})
 
 	ctx.JSON(http.StatusCreated, channel)
@@ -256,16 +258,23 @@ func (s *ServiceMessenger) JoinChannel(ctx *gin.Context) {
 		return
 	}
 
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), channelID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
 	s.MessengerHub.onSendAction(ctx.Request.Context(), "join_channel", dto.Message{
-		ChatID:   channelID,
-		SenderID: userID,
+		ChannelID: channelID,
+		ChatID:    generalID,
+		SenderID:  userID,
 	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   channelID,
-		SenderID: gocql.UUID{},
-		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s joined the channel", response.GetName())),
-		IsSystem: true,
+		ChannelID: channelID,
+		ChatID:    generalID,
+		SenderID:  gocql.UUID{},
+		Message:   systemmessage.SystemMessage(fmt.Sprintf("User %s joined the channel", response.GetName())),
+		IsSystem:  true,
 	})
 
 	ctx.JSON(http.StatusOK, channelID)
@@ -338,9 +347,15 @@ func (s *ServiceMessenger) KickChannelMember(ctx *gin.Context) {
 		return
 	}
 
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), bodyRequest.ChannelID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
 	s.MessengerHub.onSendAction(ctx.Request.Context(), "kick_channel", dto.Message{
-		ChatID:   bodyRequest.ChannelID,
-		SenderID: bodyRequest.KickedMemberID,
+		ChannelID: bodyRequest.ChannelID,
+		ChatID:    generalID,
+		SenderID:  bodyRequest.KickedMemberID,
 	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
@@ -445,15 +460,22 @@ func (s *ServiceMessenger) LeaveFromChannel(ctx *gin.Context) {
 			return
 		}
 
+		generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), channelID)
+		if err != nil {
+			s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+		}
+
 		s.MessengerHub.onSendAction(ctx.Request.Context(), "delete_channel", dto.Message{
-			ChatID: channelID,
+			ChannelID: channelID,
+			ChatID:    generalID,
 		})
 
 		s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-			ChatID:   channelID,
-			SenderID: gocql.UUID{},
-			Message:  systemmessage.SystemMessage(fmt.Sprintf("channel %s was deleted", channelName)),
-			IsSystem: true,
+			ChannelID: channelID,
+			ChatID:    channelID,
+			SenderID:  gocql.UUID{},
+			Message:   systemmessage.SystemMessage(fmt.Sprintf("channel %s was deleted", channelName)),
+			IsSystem:  true,
 		})
 
 		ctx.JSON(http.StatusOK, channelID)
@@ -475,16 +497,23 @@ func (s *ServiceMessenger) LeaveFromChannel(ctx *gin.Context) {
 		return
 	}
 
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), channelID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
 	s.MessengerHub.onSendAction(ctx.Request.Context(), "leave_channel", dto.Message{
-		ChatID:   channelID,
-		SenderID: userID,
+		ChannelID: generalID,
+		ChatID:    channelID,
+		SenderID:  userID,
 	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   channelID,
-		SenderID: userID,
-		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s has left the channel", response.GetName())),
-		IsSystem: true,
+		ChannelID: generalID,
+		ChatID:    channelID,
+		SenderID:  userID,
+		Message:   systemmessage.SystemMessage(fmt.Sprintf("User %s has left the channel", response.GetName())),
+		IsSystem:  true,
 	})
 
 	ctx.JSON(http.StatusOK, channelID)
@@ -679,15 +708,22 @@ func (s *ServiceMessenger) UpdateChannel(ctx *gin.Context) {
 		return
 	}
 
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), channel.ID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
 	s.MessengerHub.onSendAction(ctx.Request.Context(), "update_channel", dto.Message{
-		ChatID: body.ID,
+		ChannelID: body.ID,
+		ChatID:    generalID,
 	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   channel.ID,
-		SenderID: gocql.UUID{},
-		Message:  systemmessage.SystemMessage(fmt.Sprintf("User %s changed the channel", response.GetName())),
-		IsSystem: true,
+		ChannelID: body.ID,
+		ChatID:    generalID,
+		SenderID:  gocql.UUID{},
+		Message:   systemmessage.SystemMessage(fmt.Sprintf("User %s changed the channel", response.GetName())),
+		IsSystem:  true,
 	})
 
 	ctx.JSON(http.StatusOK, channel)
@@ -769,8 +805,14 @@ func (s *ServiceMessenger) Deletechannel(ctx *gin.Context) {
 		return
 	}
 
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), body.ID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
 	s.MessengerHub.onSendAction(ctx.Request.Context(), "delete_channel", dto.Message{
-		ChatID: body.ID,
+		ChannelID: body.ID,
+		ChatID:    generalID,
 	})
 
 	ctx.JSON(http.StatusOK, body.ID)

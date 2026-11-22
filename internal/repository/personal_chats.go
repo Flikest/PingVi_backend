@@ -91,6 +91,34 @@ func (r *RepositoryMessenger) SelectPersonalChatMemberIdsByUserId(ctx context.Co
 	return peerIDs, nil
 }
 
+func (r *RepositoryMessenger) SelectPersonalChatID(ctx context.Context, userID, peerID gocql.UUID) (string, error) {
+	userLow, userHigh := userID, peerID
+	if bytes.Compare(userID[:], peerID[:]) > 0 {
+		userLow, userHigh = peerID, userID
+	}
+
+	query := r.Session.ContextQuery(
+		ctx,
+		`SELECT chat_id FROM messenger_keyspace.personal_chats_by_pair WHERE user_low = :user_low AND user_high = :user_high`,
+		[]string{":user_low", ":user_high"},
+	).BindMap(map[string]interface{}{
+		":user_low":  userLow,
+		":user_high": userHigh,
+	})
+
+	var chatID gocql.UUID
+	err := query.GetRelease(&chatID)
+	if err != nil {
+		if errors.Is(err, gocql.ErrNotFound) {
+			return "-", nil
+		}
+		r.Log.Error("error getting personal chat id: ", "error", err)
+		return "", err
+	}
+
+	return chatID.String(), nil
+}
+
 func (r *RepositoryMessenger) SelectPersonalChats(ctx context.Context, userID gocql.UUID) ([]dto.PersonalChatResponse, error) {
 	query := r.Session.ContextQuery(
 		ctx,

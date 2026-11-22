@@ -76,6 +76,7 @@ type PasswordResetToken struct {
 type User struct {
 	ID               uuid.UUID  `json:"id"`
 	Name             string     `json:"name"`
+	ChatID           string     `json:"chat_id"`
 	Avatar           []string   `json:"avatar"`
 	Email            string     `json:"email"`
 	ProfileStatus    *string    `json:"profile_status"`

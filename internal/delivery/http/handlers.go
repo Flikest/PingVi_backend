@@ -70,7 +70,7 @@ func RegisterMessengerRouter(h *HandlerMessenger) *gin.Engine {
 		{
 			messageRouter.GET("/:session_id", h.Service.Handshake)
 			messageRouter.GET("/preview/:link", middleware.IsAuthorized, h.Service.LinkPreview)
-			messageRouter.GET("/messages/:chat_id", middleware.IsAuthorized, h.Service.GetAllMessageFromChat)
+			messageRouter.GET("/messages/:chat_id", middleware.IsAuthorized, h.Service.GetMessageFromChat)
 			messageRouter.DELETE("/messages/clear", middleware.IsAuthorized, h.Service.ClearMesagesFromChat)
 		}
 

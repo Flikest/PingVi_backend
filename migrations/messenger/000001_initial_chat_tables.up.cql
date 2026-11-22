@@ -142,15 +142,14 @@ CREATE TABLE IF NOT EXISTS group_members_by_user (
 
 
 CREATE TABLE IF NOT EXISTS messages (
-    id bigint,
     chat_id uuid,
-    backet_id bigint,
+    id bigint,
     sender_id uuid,
     message text,
     reply_to_id bigint,
     created_at timestamp,
     updated_at timestamp,
-    PRIMARY KEY ((chat_id, backet_id), id)
+    PRIMARY KEY ((chat_id), id)
 ) WITH CLUSTERING ORDER BY (id ASC);
 
 CREATE TABLE IF NOT EXISTS chat_backets (

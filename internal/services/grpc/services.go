@@ -24,6 +24,11 @@ type ServiceBots struct {
 	Repository BotsRepository
 }
 
+type ServiceMessenger struct {
+	Log        *slog.Logger
+	Repository MessengerRepository
+}
+
 func NewServiceUserInfo(log *slog.Logger, repository UserInfoRepository) *ServiceUserInfo {
 	return &ServiceUserInfo{
 		Log:        log,
@@ -33,6 +38,13 @@ func NewServiceUserInfo(log *slog.Logger, repository UserInfoRepository) *Servic
 
 func NewServiceS3(log *slog.Logger, repository RepositoryS3) *ServiceS3 {
 	return &ServiceS3{
+		Log:        log,
+		Repository: repository,
+	}
+}
+
+func NewServiceMessenger(log *slog.Logger, repository MessengerRepository) *ServiceMessenger {
+	return &ServiceMessenger{
 		Log:        log,
 		Repository: repository,
 	}

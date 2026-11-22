@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
@@ -45,6 +46,33 @@ func (r *RepositoryMessenger) InsertTopic(ctx context.Context, topic dto.Topic) 
 		})
 
 	return insert.ExecRelease()
+}
+
+func (r *RepositoryMessenger) SelectGeneralTextTopicID(ctx context.Context, channelID gocql.UUID) (gocql.UUID, error) {
+	query := r.Session.ContextQuery(
+		ctx,
+		`SELECT id, name, topic_type 
+		 FROM messenger_keyspace.topics 
+		 WHERE channel_id = ?`,
+		[]string{":channel_id"},
+	).BindMap(map[string]interface{}{
+		":channel_id": channelID,
+	})
+
+	defer query.Release()
+
+	var topics []dto.Topic
+	if err := query.SelectRelease(&topics); err != nil {
+		return gocql.UUID{}, err
+	}
+
+	for _, t := range topics {
+		if strings.EqualFold(t.Name, "general") && t.TopicType == "text" {
+			return t.ID, nil
+		}
+	}
+
+	return gocql.UUID{}, gocql.ErrNotFound
 }
 
 func (r *RepositoryMessenger) CreateTopic(ctx context.Context, topic dto.CreateTopic) (dto.Topic, error) {
