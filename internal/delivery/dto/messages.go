@@ -24,6 +24,7 @@ type Message struct {
 	ReplyToID snowflake.ID `db:"reply_to_id" json:"reply_to_id"`
 	CreatedAt time.Time    `db:"created_at"  json:"created_at"`
 	UpdatedAt *time.Time   `db:"updated_at" json:"updated_at,omitempty"`
+	ClientID  string       `json:"client_id,omitempty"`
 }
 
 type MessageFromClient struct {
@@ -53,12 +54,14 @@ type MessagesPage struct {
 }
 
 type AddMessage struct {
-	ChannelID gocql.UUID `json:"channel_id"`
-	ChatID    gocql.UUID `json:"chat_id"`
-	SenderID  gocql.UUID `json:"sender_id"`
-	Message   string     `json:"message"`
-	IsSystem  bool       `json:"is_system"`
-	IsMy      bool       `json:"is_my"`
+	ChannelID gocql.UUID   `json:"channel_id"`
+	ChatID    gocql.UUID   `json:"chat_id"`
+	SenderID  gocql.UUID   `json:"sender_id"`
+	ReplyToID snowflake.ID `json:"reply_to_id"`
+	Message   string       `json:"message"`
+	IsSystem  bool         `json:"is_system"`
+	IsMy      bool         `json:"is_my"`
+	ClientID  string       `json:"client_id"`
 }
 
 type LeaveMemberMessage struct {

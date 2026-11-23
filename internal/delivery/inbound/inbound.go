@@ -30,6 +30,7 @@ type InboundMsgBody struct {
 	ReplyToID string          `json:"reply_to_id"`
 	CreatedAt json.RawMessage `json:"created_at"`
 	UpdatedAt json.RawMessage `json:"updated_at"`
+	ClientID  string          `json:"client_id"`
 }
 
 // Хелперы для парсинга строковых UUID/snowflake/времени.

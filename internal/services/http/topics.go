@@ -7,6 +7,7 @@ import (
 
 	pb "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
+	systemmessage "github.com/Flikest/PingVi_backend/pkg/system_message"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/gin-gonic/gin"
 	"github.com/gocql/gocql"
@@ -61,9 +62,9 @@ func (s *ServiceMessenger) CreateTopic(ctx *gin.Context) {
 
 	var systemMessage string
 	if body.Name == "general" && body.TopicType == "text" {
-		systemMessage = "general text topic was created"
+		systemMessage = systemmessage.SystemMessage("general text topic was created")
 	} else if body.Name == "general" && body.TopicType == "voice" {
-		systemMessage = "general voice topic was created"
+		systemMessage = systemmessage.SystemMessage("general voice topic was created")
 	} else {
 		response, err := s.Client.GetUserNameByID(ctx.Request.Context(), &pb.GetUserNameByIdRequest{
 			UserId: userID.String(),
@@ -74,17 +75,23 @@ func (s *ServiceMessenger) CreateTopic(ctx *gin.Context) {
 			return
 		}
 		if body.TopicType == "text" {
-			systemMessage = fmt.Sprintf("User %s created a text topic named %s", response.GetName(), body.Name)
+			systemMessage = systemmessage.SystemMessage(fmt.Sprintf("User %s created a text topic named %s", response.GetName(), body.Name))
 		} else {
-			systemMessage = fmt.Sprintf("User %s created a voice topic named %s", response.GetName(), body.Name)
+			systemMessage = systemmessage.SystemMessage(fmt.Sprintf("User %s created a voice topic named %s", response.GetName(), body.Name))
 		}
 	}
 
+	s.MessengerHub.onSendAction(ctx, "create_topic", dto.Message{
+		ChannelID: body.ChannelId,
+		ChatID:    topic.ID,
+	})
+
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
-		ChatID:   topic.ID,
-		SenderID: gocql.UUID{},
-		Message:  systemMessage,
-		IsSystem: true,
+		ChannelID: body.ChannelId,
+		ChatID:    topic.ID,
+		SenderID:  gocql.UUID{},
+		Message:   systemMessage,
+		IsSystem:  true,
 	})
 
 	ctx.JSON(http.StatusCreated, topic)
@@ -213,10 +220,15 @@ func (s *ServiceMessenger) UpdateTopic(ctx *gin.Context) {
 
 	var message string
 	if topicName != body.Name {
-		message = fmt.Sprintf("User %s update the topic from %s name to %s", response.GetName(), topicName, body.Name)
+		message = systemmessage.SystemMessage(fmt.Sprintf("User %s update the topic from %s name to %s", response.GetName(), topicName, body.Name))
 	} else {
-		message = fmt.Sprintf("User %s updated the settings for topic %s", response.GetName(), body.Name)
+		message = systemmessage.SystemMessage(fmt.Sprintf("User %s updated the settings for topic %s", response.GetName(), body.Name))
 	}
+
+	s.MessengerHub.onSendAction(ctx, "update_topic", dto.Message{
+		ChannelID: body.ChannelId,
+		ChatID:    topic.ID,
+	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
 		ChatID:   topic.ID,
@@ -266,6 +278,16 @@ func (s *ServiceMessenger) DeleteTopic(ctx *gin.Context) {
 	}
 
 	body.UserId = userID
+
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), body.ChannelId)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
+	s.MessengerHub.onSendAction(ctx, "delete_topic", dto.Message{
+		ChannelID: body.ChannelId,
+		ChatID:    generalID,
+	})
 
 	if err := s.Repository.DeleteTopic(ctx.Request.Context(), body.ChannelId, body.ID); err != nil {
 		s.Log.Error("error with deleting topic: ", "error", err)

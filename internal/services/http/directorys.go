@@ -7,6 +7,7 @@ import (
 
 	pb "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
+	systemmessage "github.com/Flikest/PingVi_backend/pkg/system_message"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/gin-gonic/gin"
 	"github.com/gocql/gocql"
@@ -74,7 +75,7 @@ func (s *ServiceMessenger) CreateDirectory(ctx *gin.Context) {
 
 	var message string
 	if body.Name == "general" {
-		message = "general directory was created"
+		message = systemmessage.SystemMessage("general directory was created")
 	} else {
 		response, err := s.Client.GetUserNameByID(ctx.Request.Context(), &pb.GetUserNameByIdRequest{
 			UserId: userID.String(),
@@ -85,7 +86,7 @@ func (s *ServiceMessenger) CreateDirectory(ctx *gin.Context) {
 			return
 		}
 
-		message = fmt.Sprintf("The user %s created a directory named %s", response.GetName(), body.Name)
+		message = systemmessage.SystemMessage(fmt.Sprintf("The user %s created a directory named %s", response.GetName(), body.Name))
 	}
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
@@ -93,6 +94,16 @@ func (s *ServiceMessenger) CreateDirectory(ctx *gin.Context) {
 		SenderID: gocql.UUID{},
 		Message:  message,
 		IsSystem: true,
+	})
+
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), body.ChannelID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
+	s.MessengerHub.onSendAction(ctx, "create_directory", dto.Message{
+		ChannelID: body.ChannelID,
+		ChatID:    generalID,
 	})
 
 	ctx.JSON(http.StatusCreated, directory)
@@ -207,6 +218,16 @@ func (s *ServiceMessenger) UpdateDirectory(ctx *gin.Context) {
 		message = fmt.Sprintf("User %s updated the settings for directory %s", response.GetName(), body.Name)
 	}
 
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), body.ChannelID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
+	s.MessengerHub.onSendAction(ctx, "update_directory", dto.Message{
+		ChannelID: body.ChannelID,
+		ChatID:    generalID,
+	})
+
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
 		ChatID:   body.ChannelID,
 		SenderID: gocql.UUID{},
@@ -290,6 +311,16 @@ func (s *ServiceMessenger) DeleteDirectory(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+
+	generalID, err := s.Repository.SelectGeneralTextTopicID(ctx.Request.Context(), body.ChannelID)
+	if err != nil {
+		s.Log.Error("error with selecting heneral text topic by channel id: ", "error", err)
+	}
+
+	s.MessengerHub.onSendAction(ctx, "delete_directory", dto.Message{
+		ChannelID: body.ChannelID,
+		ChatID:    generalID,
+	})
 
 	s.MessengerHub.onSendMessage(ctx.Request.Context(), dto.AddMessage{
 		ChatID:   body.ChannelID,

@@ -84,7 +84,12 @@ func (c *Client) Push(msg Message) bool {
 		return false
 	}
 
-	fmt.Println("isMy: ", msg.Message.IsMy)
+	fmt.Println(
+		"broadcast: pushing",
+		"client_id", msg.Message.ClientID,
+		"msg_id", msg.Message.ID,
+		"is_my", msg.Message.IsMy,
+	)
 
 	select {
 	case c.Send <- msg:
@@ -198,9 +203,11 @@ func (h *MessengerHub) onSendMessage(ctx context.Context, msg dto.AddMessage) {
 		SenderID:  msg.SenderID,
 		Message:   msg.Message,
 		IsSystem:  msg.IsSystem,
+		ReplyToID: msg.ReplyToID,
 		IsMy:      msg.IsMy,
 		CreatedAt: now,
 		UpdatedAt: &now,
+		ClientID:  msg.ClientID,
 	}
 
 	if err := h.RepositoryMessenger.InsertMessage(ctx, message); err != nil {
@@ -310,12 +317,6 @@ func (h *MessengerHub) onDeleteMessage(ctx context.Context, msg dto.DeleteMessag
 }
 
 func (h *MessengerHub) broadcast(ctx context.Context, message Message) error {
-	h.Log.Info("broadcast start",
-		"operation", message.Operation,
-		"chatID", message.Message.ChatID,
-		"senderID", message.Message.SenderID,
-	)
-
 	var (
 		participantsGroup    []dto.GroupMember
 		participantsChannel  []gocql.UUID
@@ -493,9 +494,12 @@ func (s *ServiceMessenger) ReadMessageFromClient(ctx context.Context, client *Cl
 				continue
 			}
 			s.MessengerHub.onSendMessage(ctx, dto.AddMessage{
-				ChatID:   chatID,
-				SenderID: clientID,
-				Message:  in.Message.Message,
+				ChatID:    chatID,
+				SenderID:  clientID,
+				Message:   in.Message.Message,
+				ReplyToID: replyToID,
+				IsMy:      in.Message.IsMy,
+				ClientID:  in.Message.ClientID,
 			})
 
 		case "update":
