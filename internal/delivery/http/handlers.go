@@ -77,6 +77,7 @@ func RegisterMessengerRouter(h *HandlerMessenger) *gin.Engine {
 		chatsRouter := v1.Group("/chats")
 		{
 			chatsRouter.GET("/me", middleware.IsAuthorized, h.Service.GetStartMyChats)
+			chatsRouter.GET("/search", middleware.IsAuthorized, h.Service.SearchCommunities)
 		}
 
 		reactionRouter := v1.Group("reactions")

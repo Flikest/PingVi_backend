@@ -47,7 +47,7 @@ tasks:
 
   raise-sso:
     cmds:
-      - sudo docker compose --env-file ./sso.local.env -f redis.docker-compose.yaml up -d
+      - sudo docker compose --env-file ./sso.local.env -f redis-session.docker-compose.yaml up -d
       - sudo docker compose --env-file ./sso.local.env -f postgres.docker-compose.yaml up -d
       - sleep 3
       - go run cmd/migrator/main.go -env ./sso.local.env -db postgresql
@@ -55,7 +55,8 @@ tasks:
       - go run cmd/sso/main.go - env local
 
   raise-sso-prod:
-    cmds:
+      cmds:
+      - sudo docker compose --env-file ./sso.prod.env -f redis-session.docker-compose.yaml up -d
       - sudo docker compose --env-file ./sso.prod.env -f postgres.docker-compose.yaml up -d
       - sleep 3
       - go run cmd/migrator/main.go -env prod -db postgresql
@@ -65,6 +66,7 @@ tasks:
   raise-messenger:
     cmds:
       - sudo docker compose --env-file ./messenger.local.env -f scylla.docker-compose.yaml up -d
+      - sudo docker compose --env-file ./messenger.local.env -f redis-messenger.docker-compose.yaml up -d
       - sleep 1
       - task pre-configuration-scylladb
       - sleep 3
@@ -97,7 +99,7 @@ tasks:
 
   raise-sfu:
     cmds:
-      - sudo docker compose -f livekit.docker-compose.yaml up -d
+      - sudo docker compose -f livekit.docker-compose.yaml up -d --remove-orphans
       - sleep 3
       - go run cmd/sfu/main.go -env local
 

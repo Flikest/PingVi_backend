@@ -1016,9 +1016,44 @@ func (r *RepositorySSO) SelectUsersByIDs(ctx context.Context, userIDs []uuid.UUI
 	return users, nil
 }
 
+func (r *RepositorySSO) SearchUsersByName(ctx context.Context, query string, excludeUserID string, limit int) ([]dto.SearchedUserDB, error) {
+	pattern := "%" + strings.ToLower(strings.TrimSpace(query)) + "%"
+
+	sqlQuery := `
+		SELECT id, name, avatar, profile_status
+		FROM users
+		WHERE is_activated = true
+		  AND is_private = false
+		  AND id != $1
+		  AND LOWER(name) LIKE $2
+		ORDER BY LOWER(name) ASC
+		LIMIT $3
+	`
+
+	rows, err := r.DB.Query(ctx, sqlQuery, excludeUserID, pattern, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []dto.SearchedUserDB
+	for rows.Next() {
+		var u dto.SearchedUserDB
+		// Если используете database/sql + lib/pq, для avatar используйте pq.Array(&u.Avatar)
+		if err := rows.Scan(&u.ID, &u.Name, &u.Avatar, &u.ProfileStatus); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+
+	return users, rows.Err()
+}
+
 func (r *RepositorySSO) SelectUserTokens(ctx context.Context, userID uuid.UUID) (dto.UserTokens, error) {
 	selectQuery := `
-		SELECT * FROM user_tokens WHERE user_id=$1
+		SELECT id, user_id, access_token, refresh_token, created_at, access_expires_at, refresh_expires_at 
+		FROM user_tokens 
+		WHERE user_id=$1
 	`
 
 	var userTokens dto.UserTokens

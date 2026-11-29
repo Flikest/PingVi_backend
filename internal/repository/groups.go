@@ -158,6 +158,13 @@ func (r *RepositoryMessenger) InsertGroup(ctx context.Context, group dto.Group) 
 		return err
 	}
 
+	if group.IsPublic {
+		if err := r.upsertPublicCommunity(ctx, group.ID, "group", group.Name, "", group.AvatarLinks, group.OwnerID, group.CreatedAt); err != nil {
+			r.Log.Error("error inserting group to search table: ", "error", err)
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -368,7 +375,20 @@ func (r *RepositoryMessenger) UpdateGroup(ctx context.Context, group dto.Group) 
 		return errors.New("the user is not the owner of the group")
 	}
 
-	// 2) сам апдейт — только по PK
+	oldName, err := r.SelectGroupNameByID(ctx, group.ID)
+	if err != nil {
+		return err
+	}
+
+	_ = r.deletePublicCommunity(ctx, group.ID, oldName)
+
+	if group.IsPublic {
+		if err := r.upsertPublicCommunity(ctx, group.ID, "group", group.Name, "", group.AvatarLinks, ownerID, group.CreatedAt); err != nil {
+			r.Log.Error("error updating group in search table: ", "error", err)
+			return err
+		}
+	}
+
 	updateGroup := r.Session.ContextQuery(
 		ctx,
 		`
@@ -423,6 +443,11 @@ func (r *RepositoryMessenger) DeleteGroupMembersByGroupID(ctx context.Context, g
 }
 
 func (r *RepositoryMessenger) DeleteGroupByID(ctx context.Context, groupID gocql.UUID) error {
+	name, err := r.SelectGroupNameByID(ctx, groupID)
+	if err == nil {
+		_ = r.deletePublicCommunity(ctx, groupID, name)
+	}
+
 	deleteGroup := r.Session.ContextQuery(
 		ctx,
 		`DELETE FROM messenger_keyspace.groups WHERE id=?`,

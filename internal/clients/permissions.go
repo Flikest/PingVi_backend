@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"log/slog"
 
-	pb "github.com/Flikest/PingVi_backend/gen/go/permissions"
+	pb "github.com/Flikest/PingVi_backend/gen/go/messenger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func NewPermissionsClient(log *slog.Logger) (pb.PermissionsClient, *grpc.ClientConn, error) {
+func NewPermissionsClient(log *slog.Logger) (pb.MessengerClient, *grpc.ClientConn, error) {
 	conn, err := grpc.NewClient(
 		"localhost:50053",
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -20,7 +20,7 @@ func NewPermissionsClient(log *slog.Logger) (pb.PermissionsClient, *grpc.ClientC
 		return nil, nil, fmt.Errorf("failed to connect to grpc server: %w", err)
 	}
 
-	client := pb.NewPermissionsClient(conn)
+	client := pb.NewMessengerClient(conn)
 
 	log.Info("grpc permissions client successfully initialized 🚀🚀🚀")
 	return client, conn, nil

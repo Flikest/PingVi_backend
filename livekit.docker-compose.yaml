@@ -1,17 +1,21 @@
+name: livekit-stack
+
 services:
   redis:
-    image: redis
+    image: redis:7-alpine
+    command: redis-server --port 6378 --bind 0.0.0.0
     volumes:
       - redis_data:/data
-    ports:
-      - 6379:6378
+    network_mode: host
+
   livekit:
     image: livekit/livekit-server
-    command: --dev --redis-host localhost:6378
+    command: --dev --bind 0.0.0.0 --redis-host localhost:6378
     network_mode: host
     depends_on:
-        redis:
-            condition: service_started
+      redis:
+        condition: service_started
+
   sip:
     image: livekit/sip
     network_mode: host
@@ -27,5 +31,6 @@ services:
         use_external_ip: true
         logging:
           level: debug
+
 volumes:
   redis_data:

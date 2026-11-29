@@ -3,8 +3,10 @@ package servicehttp
 import (
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/Flikest/PingVi_backend/gen/go/user_info"
+	pb "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/gin-gonic/gin"
@@ -49,7 +51,6 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 
 	communities := make([]dto.StartСommunitiesData, 0, len(groups)+len(channels)+len(personalChats))
 
-	// ---------- groups ----------
 	for _, group := range groups {
 		lastMessage, err := s.Repository.SelectLastMessageByChatID(ctx.Request.Context(), group.ID)
 		if err != nil {
@@ -82,7 +83,6 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 		})
 	}
 
-	// ---------- channels ----------
 	for _, channel := range channels {
 		directorys, err := s.Repository.SelectAllDirectorys(ctx.Request.Context(), channel.ID)
 		if err != nil {
@@ -159,9 +159,6 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 		})
 	}
 
-	// ---------- personal chats ----------
-	// Запрашиваем всех собеседников ОДНИМ gRPC-вызовом
-	// и раскладываем нужные поля в мапу (не завязываемся на тип user_info.*).
 	type userInfo struct {
 		Name   string
 		Avatar string
@@ -221,4 +218,89 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, communities)
+}
+
+// SearchCommunities godoc
+//
+//	@Summary		Search groups, channels and users
+//	@Description	Searches public groups/channels, user's private groups/channels, and users by name.
+//	@Tags			messenger-chats
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			Authorization	header		string						true	"Bearer JWT token"	example("Bearer eyJhbGciOiJIUzI1NiIs...")
+//	@Param			q				query		string						true	"Search query (min 2 chars)"
+//	@Success		200				{array}		dto.StartСommunitiesData	"List of found groups, channels and users"
+//	@Failure		400				{object}	map[string]interface{}		"Invalid query or token"
+//	@Failure		500				{object}	map[string]interface{}		"Internal server error"
+//	@Router			/chats/search [get]
+func (s *ServiceMessenger) SearchCommunities(ctx *gin.Context) {
+	payload, err := tokens.Verify(ctx.Request.Header.Get("Authorization"), []byte(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		s.Log.Error("error with verify jwt user token: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, err := gocql.ParseUUID(payload.ID.String())
+	if err != nil {
+		s.Log.Error("error with parsing jwt token from header: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	query := strings.TrimSpace(ctx.Query("q"))
+	if len([]rune(query)) < 2 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "search query must be at least 2 characters"})
+		return
+	}
+
+	const searchLimit = 20
+
+	foundCommunities, err := s.Repository.SearchCommunities(ctx.Request.Context(), userID, query, searchLimit)
+	if err != nil {
+		s.Log.Error("error searching communities: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	usersResp, err := s.Client.SearchUsers(ctx.Request.Context(), &pb.SearchUsersRequest{
+		Query:         query,
+		Limit:         searchLimit,
+		ExcludeUserId: userID.String(),
+	})
+	if err != nil {
+		s.Log.Error("error searching users via grpc: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	results := make([]dto.StartСommunitiesData, 0, len(foundCommunities)+len(usersResp.GetUsers()))
+
+	for _, item := range foundCommunities {
+		results = append(results, dto.StartСommunitiesData{
+			Type:        item.Type,
+			Communities: item,
+			IsBot:       false,
+		})
+	}
+
+	for _, u := range usersResp.GetUsers() {
+		avatar := ""
+		if len(u.Avatar) > 0 {
+			avatar = u.Avatar[0]
+		}
+
+		results = append(results, dto.StartСommunitiesData{
+			Type: "user",
+			Communities: dto.SearchedUserItem{
+				ID:     u.Id,
+				Name:   u.Name,
+				Avatar: avatar,
+			},
+			IsBot: false,
+		})
+	}
+
+	ctx.JSON(http.StatusOK, results)
 }

@@ -92,7 +92,7 @@ func (s *ServiceMessenger) CreateChannel(ctx *gin.Context) {
 		ChannelID:     channelID,
 		Name:          "@owner",
 		Color:         "#FF0000",
-		Permissions:   "111111",
+		Permissions:   "1111111",
 		IsMentionable: false,
 		IsDefault:     false,
 		CreatedAt:     now,

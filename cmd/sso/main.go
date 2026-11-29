@@ -69,7 +69,7 @@ func main() {
 	ginEntry := rkgin.GetGinEntry("sso")
 	grpcEntry := rkgrpc.GetGrpcEntry("user_info")
 
-	redisClient := redis.NewRedisCleint()
+	redisClient := redis.NewRedisCleint("6379")
 
 	ssoRepository := repository.NewRepositorySSO(&repository.RepositorySSO{
 		Log: log,

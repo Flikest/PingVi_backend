@@ -8,6 +8,7 @@ service UserInfo {
     rpc GetUserNameByID (GetUserNameByIdRequest) returns (GetUserNameByIdResponse);
     rpc GetUserIDBySessionID (GetUserIDBySessionIDRequest) returns (GetUserIDBySessionIDResponse);
     rpc GetUsersByIds (GetUserByIDRequest) returns (GetUserByIDResponse);
+    rpc SearchUsers (SearchUsersRequest) returns (SearchUsersResponse);
 }
 
 message GetUserNameByIdRequest {
@@ -33,8 +34,19 @@ message GetUserByIDRequest {
 message GetUserByIDResponse {
     repeated UsersInfo users = 1;
 }
+
 message UsersInfo {
     string id = 1;
     string name = 2;
     repeated string avatar = 3;
+}
+
+message SearchUsersRequest {
+    string query = 1;
+    int32 limit = 2;
+    string exclude_user_id = 3;
+}
+
+message SearchUsersResponse {
+    repeated UsersInfo users = 1;
 }

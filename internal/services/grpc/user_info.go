@@ -12,6 +12,22 @@ type UserInfoRepository interface {
 	SelectUserNameByID(ctx context.Context, userID uuid.UUID) (name string, err error)
 	SelectUserIDBySessionID(ctx context.Context, sessionID string) (userID uuid.UUID, err error)
 	SelectUsersByIDs(ctx context.Context, userID []uuid.UUID) (user []dto.User, err error)
+	SearchUsersByName(ctx context.Context, query string, excludeUserID string, limit int) ([]dto.SearchedUserDB, error)
+}
+
+func (s *ServiceUserInfo) SearchUsersByName(ctx context.Context, query string, excludeUserID string, limit int) ([]dto.SearchedUserDB, error) {
+	if excludeUserID == "" {
+		s.Log.Error("invalid user id")
+		return nil, errors.New("invalid user id")
+	}
+
+	users, err := s.Repository.SearchUsersByName(ctx, query, excludeUserID, limit)
+	if err != nil {
+		s.Log.Error("error with getting users by name: ", "error", err)
+		return nil, err
+	}
+
+	return users, nil
 }
 
 func (s *ServiceUserInfo) GetUserNameByID(ctx context.Context, userID uuid.UUID) (name string, err error) {

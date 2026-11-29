@@ -117,6 +117,102 @@ func (x *GetChatExistsResponse) GetChatId() string {
 	return ""
 }
 
+type GetUserPermissionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ChannelId     string                 `protobuf:"bytes,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserPermissionRequest) Reset() {
+	*x = GetUserPermissionRequest{}
+	mi := &file_messenger_messenger_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserPermissionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserPermissionRequest) ProtoMessage() {}
+
+func (x *GetUserPermissionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_messenger_messenger_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserPermissionRequest.ProtoReflect.Descriptor instead.
+func (*GetUserPermissionRequest) Descriptor() ([]byte, []int) {
+	return file_messenger_messenger_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetUserPermissionRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *GetUserPermissionRequest) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+type GetUserPermissionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Permission    string                 `protobuf:"bytes,1,opt,name=permission,proto3" json:"permission,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserPermissionResponse) Reset() {
+	*x = GetUserPermissionResponse{}
+	mi := &file_messenger_messenger_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserPermissionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserPermissionResponse) ProtoMessage() {}
+
+func (x *GetUserPermissionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_messenger_messenger_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserPermissionResponse.ProtoReflect.Descriptor instead.
+func (*GetUserPermissionResponse) Descriptor() ([]byte, []int) {
+	return file_messenger_messenger_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetUserPermissionResponse) GetPermission() string {
+	if x != nil {
+		return x.Permission
+	}
+	return ""
+}
+
 var File_messenger_messenger_proto protoreflect.FileDescriptor
 
 const file_messenger_messenger_proto_rawDesc = "" +
@@ -126,10 +222,19 @@ const file_messenger_messenger_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
 	"\apeer_id\x18\x02 \x01(\tR\x06peerId\"0\n" +
 	"\x15GetChatExistsResponse\x12\x17\n" +
-	"\achat_id\x18\x01 \x01(\tR\x06chatId2\\\n" +
+	"\achat_id\x18\x01 \x01(\tR\x06chatId\"R\n" +
+	"\x18GetUserPermissionRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x02 \x01(\tR\tchannelId\";\n" +
+	"\x19GetUserPermissionResponse\x12\x1e\n" +
+	"\n" +
+	"permission\x18\x01 \x01(\tR\n" +
+	"permission2\xbc\x01\n" +
 	"\tmessenger\x12O\n" +
 	"\n" +
-	"ChatExists\x12\x1f.messenger.GetChatExistsRequest\x1a .messenger.GetChatExistsResponseB\x14Z\x12./gen/go/messengerb\x06proto3"
+	"ChatExists\x12\x1f.messenger.GetChatExistsRequest\x1a .messenger.GetChatExistsResponse\x12^\n" +
+	"\x11GetUserPermission\x12#.messenger.GetUserPermissionRequest\x1a$.messenger.GetUserPermissionResponseB\x14Z\x12./gen/go/messengerb\x06proto3"
 
 var (
 	file_messenger_messenger_proto_rawDescOnce sync.Once
@@ -143,16 +248,20 @@ func file_messenger_messenger_proto_rawDescGZIP() []byte {
 	return file_messenger_messenger_proto_rawDescData
 }
 
-var file_messenger_messenger_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_messenger_messenger_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_messenger_messenger_proto_goTypes = []any{
-	(*GetChatExistsRequest)(nil),  // 0: messenger.GetChatExistsRequest
-	(*GetChatExistsResponse)(nil), // 1: messenger.GetChatExistsResponse
+	(*GetChatExistsRequest)(nil),      // 0: messenger.GetChatExistsRequest
+	(*GetChatExistsResponse)(nil),     // 1: messenger.GetChatExistsResponse
+	(*GetUserPermissionRequest)(nil),  // 2: messenger.GetUserPermissionRequest
+	(*GetUserPermissionResponse)(nil), // 3: messenger.GetUserPermissionResponse
 }
 var file_messenger_messenger_proto_depIdxs = []int32{
 	0, // 0: messenger.messenger.ChatExists:input_type -> messenger.GetChatExistsRequest
-	1, // 1: messenger.messenger.ChatExists:output_type -> messenger.GetChatExistsResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	2, // 1: messenger.messenger.GetUserPermission:input_type -> messenger.GetUserPermissionRequest
+	1, // 2: messenger.messenger.ChatExists:output_type -> messenger.GetChatExistsResponse
+	3, // 3: messenger.messenger.GetUserPermission:output_type -> messenger.GetUserPermissionResponse
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -169,7 +278,7 @@ func file_messenger_messenger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_messenger_messenger_proto_rawDesc), len(file_messenger_messenger_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

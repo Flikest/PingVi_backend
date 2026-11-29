@@ -147,6 +147,13 @@ func (r *RepositoryMessenger) InsertChannel(ctx context.Context, channel dto.Cha
 		return err
 	}
 
+	if channel.IsPublic {
+		if err := r.upsertPublicCommunity(ctx, channel.ID, "channel", channel.Name, channel.Description, channel.IconURLs, channel.OwnerID, channel.CreatedAt); err != nil {
+			r.Log.Error("error inserting channel to search table: ", "error", err)
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -297,6 +304,20 @@ func (r *RepositoryMessenger) SelectChannels(ctx context.Context, userID gocql.U
 }
 
 func (r *RepositoryMessenger) UpdateChannel(ctx context.Context, channel dto.Channel) error {
+	oldName, err := r.SelectChannelNameByID(ctx, channel.ID)
+	if err != nil {
+		return err
+	}
+
+	_ = r.deletePublicCommunity(ctx, channel.ID, oldName)
+
+	if channel.IsPublic {
+		if err := r.upsertPublicCommunity(ctx, channel.ID, "channel", channel.Name, channel.Description, channel.IconURLs, channel.OwnerID, channel.CreatedAt); err != nil {
+			r.Log.Error("error updating channel in search table: ", "error", err)
+			return err
+		}
+	}
+
 	updateChannel := r.Session.ContextQuery(
 		ctx,
 		`
@@ -440,6 +461,11 @@ func (r *RepositoryMessenger) DeleteChannelMembersByChannelID(ctx context.Contex
 }
 
 func (r *RepositoryMessenger) DeleteChannelByID(ctx context.Context, channelID gocql.UUID) error {
+	name, err := r.SelectChannelNameByID(ctx, channelID)
+	if err == nil {
+		_ = r.deletePublicCommunity(ctx, channelID, name)
+	}
+
 	deleteChannel := r.Session.ContextQuery(
 		ctx,
 		`

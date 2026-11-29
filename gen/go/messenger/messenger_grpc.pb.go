@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Messenger_ChatExists_FullMethodName = "/messenger.messenger/ChatExists"
+	Messenger_ChatExists_FullMethodName        = "/messenger.messenger/ChatExists"
+	Messenger_GetUserPermission_FullMethodName = "/messenger.messenger/GetUserPermission"
 )
 
 // MessengerClient is the client API for Messenger service.
@@ -27,6 +28,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MessengerClient interface {
 	ChatExists(ctx context.Context, in *GetChatExistsRequest, opts ...grpc.CallOption) (*GetChatExistsResponse, error)
+	GetUserPermission(ctx context.Context, in *GetUserPermissionRequest, opts ...grpc.CallOption) (*GetUserPermissionResponse, error)
 }
 
 type messengerClient struct {
@@ -47,11 +49,22 @@ func (c *messengerClient) ChatExists(ctx context.Context, in *GetChatExistsReque
 	return out, nil
 }
 
+func (c *messengerClient) GetUserPermission(ctx context.Context, in *GetUserPermissionRequest, opts ...grpc.CallOption) (*GetUserPermissionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUserPermissionResponse)
+	err := c.cc.Invoke(ctx, Messenger_GetUserPermission_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MessengerServer is the server API for Messenger service.
 // All implementations must embed UnimplementedMessengerServer
 // for forward compatibility.
 type MessengerServer interface {
 	ChatExists(context.Context, *GetChatExistsRequest) (*GetChatExistsResponse, error)
+	GetUserPermission(context.Context, *GetUserPermissionRequest) (*GetUserPermissionResponse, error)
 	mustEmbedUnimplementedMessengerServer()
 }
 
@@ -64,6 +77,9 @@ type UnimplementedMessengerServer struct{}
 
 func (UnimplementedMessengerServer) ChatExists(context.Context, *GetChatExistsRequest) (*GetChatExistsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ChatExists not implemented")
+}
+func (UnimplementedMessengerServer) GetUserPermission(context.Context, *GetUserPermissionRequest) (*GetUserPermissionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUserPermission not implemented")
 }
 func (UnimplementedMessengerServer) mustEmbedUnimplementedMessengerServer() {}
 func (UnimplementedMessengerServer) testEmbeddedByValue()                   {}
@@ -104,6 +120,24 @@ func _Messenger_ChatExists_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Messenger_GetUserPermission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUserPermissionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessengerServer).GetUserPermission(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Messenger_GetUserPermission_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessengerServer).GetUserPermission(ctx, req.(*GetUserPermissionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Messenger_ServiceDesc is the grpc.ServiceDesc for Messenger service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -114,6 +148,10 @@ var Messenger_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ChatExists",
 			Handler:    _Messenger_ChatExists_Handler,
+		},
+		{
+			MethodName: "GetUserPermission",
+			Handler:    _Messenger_GetUserPermission_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

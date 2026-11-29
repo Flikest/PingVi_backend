@@ -14,7 +14,7 @@ const CtxUserPayload = "user_payload"
 func IsAuthorized(ctx *gin.Context) {
 	accessToken := ctx.Request.Header.Get("Authorization")
 	if accessToken == "" {
-		ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid access token"})
+		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing access token"})
 		return
 	}
 

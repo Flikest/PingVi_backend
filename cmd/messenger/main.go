@@ -58,14 +58,12 @@ func main() {
 
 	ctx := context.Background()
 
-	boot.Bootstrap(ctx)
-
 	entry := rkgin.GetGinEntry("messenger")
 	grpcEntry := rkgrpc.GetGrpcEntry("messenger")
 
 	scyllaSession := scylla.MustScyllaDBOpen()
 
-	redisClient := redis.NewRedisCleint()
+	redisClient := redis.NewRedisCleint("6380")
 
 	repository := repository.NewRepositoryMessenger(&repository.RepositoryMessenger{
 		Log:     log,
@@ -103,7 +101,7 @@ func main() {
 
 	grpcEntry.AddRegFuncGrpc(
 		func(s *grpc.Server) {
-			deliverygrpc.RegisterMessengerServer(grpcEntry.Server, messengerGrpcService, log)
+			deliverygrpc.RegisterMessengerServer(s, messengerGrpcService, log)
 		},
 	)
 
@@ -111,6 +109,8 @@ func main() {
 		Router:  entry.Router,
 		Service: service,
 	})
+
+	boot.Bootstrap(ctx)
 
 	boot.AddShutdownHookFunc("shotdown-messenger-service", func() {
 		log.Info("shutdown messenger service")

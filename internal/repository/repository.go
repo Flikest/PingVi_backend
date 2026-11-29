@@ -18,6 +18,7 @@ type RepositorySSO struct {
 type RepositoryMessenger struct {
 	Log     *slog.Logger
 	Session *gocqlx.Session
+	RDB     *redis.Client
 }
 
 type RepositoryFileStorage struct {
@@ -32,6 +33,11 @@ type RepositoryBots struct {
 }
 
 type RepositoryWallet struct {
+	Log *slog.Logger
+	DB  *pgxpool.Pool
+}
+
+type ReposytoryDrawing struct {
 	Log *slog.Logger
 	DB  *pgxpool.Pool
 }
@@ -68,6 +74,13 @@ func NewRepositoryBots(r *RepositoryBots) *RepositoryBots {
 
 func NewRepositoryWallet(r *RepositoryWallet) *RepositoryWallet {
 	return &RepositoryWallet{
+		Log: r.Log,
+		DB:  r.DB,
+	}
+}
+
+func NewReposytoryDrawing(r *ReposytoryDrawing) *ReposytoryDrawing {
+	return &ReposytoryDrawing{
 		Log: r.Log,
 		DB:  r.DB,
 	}

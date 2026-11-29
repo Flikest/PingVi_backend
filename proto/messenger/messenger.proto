@@ -6,6 +6,7 @@ option go_package = "./gen/go/messenger";
 
 service messenger {
     rpc ChatExists(GetChatExistsRequest) returns (GetChatExistsResponse);
+    rpc GetUserPermission(GetUserPermissionRequest) returns (GetUserPermissionResponse);
 }
 
 message GetChatExistsRequest {
@@ -15,4 +16,13 @@ message GetChatExistsRequest {
 
 message GetChatExistsResponse {
 	string chat_id = 1;
+}
+
+message GetUserPermissionRequest {
+    string user_id = 1;
+    string topic_id = 2;
+}
+
+message GetUserPermissionResponse {
+	string permission = 1;
 }

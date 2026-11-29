@@ -9,6 +9,7 @@ import (
 
 type MessengerRepository interface {
 	SelectPersonalChatID(ctx context.Context, userID, peerID gocql.UUID) (string, error)
+	SelectPermissions(ctx context.Context, userID, topicID gocql.UUID) (string, error)
 }
 
 func (s ServiceMessenger) ChatExists(ctx context.Context, userID, peerID gocql.UUID) (string, error) {
@@ -24,4 +25,19 @@ func (s ServiceMessenger) ChatExists(ctx context.Context, userID, peerID gocql.U
 	}
 
 	return chat_id, nil
+}
+
+func (s *ServiceMessenger) GetUserPermission(ctx context.Context, userID, topicID gocql.UUID) (string, error) {
+	if userID == (gocql.UUID{}) {
+		s.Log.Error("invalid user id")
+		return "", errors.New("invalid user id")
+	}
+
+	permission, err := s.Repository.SelectPermissions(ctx, userID, topicID)
+	if err != nil {
+		s.Log.Error("error with getting permission: ", "error", err)
+		return "", err
+	}
+
+	return permission, nil
 }

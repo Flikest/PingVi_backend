@@ -5,11 +5,10 @@ import (
 	"os"
 	"time"
 
-	pb "github.com/Flikest/PingVi_backend/gen/go/permissions"
+	pb "github.com/Flikest/PingVi_backend/gen/go/messenger"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
 )
 
@@ -37,24 +36,16 @@ func (s *ServiceSFU) CreateJoinToken(ctx *gin.Context) {
 		return
 	}
 
-	userID, err := uuid.Parse(payload.ID.String())
-	if err != nil {
-		s.Log.Error("error with parsing jwt token from header: ", "error", err)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
 	var body dto.CreateJoinToken
 	if err := ctx.BindJSON(&body); err != nil {
-		s.Log.Error(": ", "error", err)
+		s.Log.Error("invalid uuid: ", "error", err)
 		ctx.JSON(http.StatusBadRequest, "invalid body")
 		return
 	}
 
-	body.UserID = userID
-
 	permission, err := s.GrpcClient.GetUserPermission(ctx.Request.Context(), &pb.GetUserPermissionRequest{
-		UserId: body.UserID.String(),
+		UserId:    payload.ID.String(),
+		ChannelId: body.TopicID.String(),
 	})
 	if err != nil {
 		s.Log.Error("error with selectnig permissions: ", "error", err)
@@ -63,6 +54,7 @@ func (s *ServiceSFU) CreateJoinToken(ctx *gin.Context) {
 	}
 
 	if permission.Permission[6] != '1' {
+		s.Log.Error("not enough permissions")
 		ctx.JSON(http.StatusForbidden, "not enough permissions")
 		return
 	}
@@ -73,7 +65,7 @@ func (s *ServiceSFU) CreateJoinToken(ctx *gin.Context) {
 		Room:     body.TopicID.String(),
 	}
 	at.SetVideoGrant(grant).
-		SetIdentity(body.UserID.String()).
+		SetIdentity(payload.ID.String()).
 		SetValidFor(time.Hour)
 
 	joinToken, err := at.ToJWT()

@@ -29,7 +29,17 @@ func (r *RepositoryMessenger) getMemberRoleID(ctx context.Context, channelID, us
 	return roleID, nil
 }
 
-func (r *RepositoryMessenger) SelectPermissions(ctx context.Context, userID, channelID gocql.UUID) (string, error) {
+func (r *RepositoryMessenger) SelectPermissions(ctx context.Context, userID, topicID gocql.UUID) (string, error) {
+	channelID, err := r.SelectChannelIDByTopicID(ctx, topicID)
+	if err != nil {
+		if errors.Is(err, gocql.ErrNotFound) {
+			channelID = topicID
+		} else {
+			r.Log.Error("error with selecting channel id by topic id: ", "error", err)
+			return "", err
+		}
+	}
+
 	selectUserRole := r.Session.ContextQuery(
 		ctx,
 		`SELECT role_id FROM messenger_keyspace.channel_members WHERE channel_id=? AND user_id=?`,

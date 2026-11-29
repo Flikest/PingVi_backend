@@ -22,6 +22,7 @@ const (
 	UserInfo_GetUserNameByID_FullMethodName      = "/user_info.UserInfo/GetUserNameByID"
 	UserInfo_GetUserIDBySessionID_FullMethodName = "/user_info.UserInfo/GetUserIDBySessionID"
 	UserInfo_GetUsersByIds_FullMethodName        = "/user_info.UserInfo/GetUsersByIds"
+	UserInfo_SearchUsers_FullMethodName          = "/user_info.UserInfo/SearchUsers"
 )
 
 // UserInfoClient is the client API for UserInfo service.
@@ -31,6 +32,7 @@ type UserInfoClient interface {
 	GetUserNameByID(ctx context.Context, in *GetUserNameByIdRequest, opts ...grpc.CallOption) (*GetUserNameByIdResponse, error)
 	GetUserIDBySessionID(ctx context.Context, in *GetUserIDBySessionIDRequest, opts ...grpc.CallOption) (*GetUserIDBySessionIDResponse, error)
 	GetUsersByIds(ctx context.Context, in *GetUserByIDRequest, opts ...grpc.CallOption) (*GetUserByIDResponse, error)
+	SearchUsers(ctx context.Context, in *SearchUsersRequest, opts ...grpc.CallOption) (*SearchUsersResponse, error)
 }
 
 type userInfoClient struct {
@@ -71,6 +73,16 @@ func (c *userInfoClient) GetUsersByIds(ctx context.Context, in *GetUserByIDReque
 	return out, nil
 }
 
+func (c *userInfoClient) SearchUsers(ctx context.Context, in *SearchUsersRequest, opts ...grpc.CallOption) (*SearchUsersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchUsersResponse)
+	err := c.cc.Invoke(ctx, UserInfo_SearchUsers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserInfoServer is the server API for UserInfo service.
 // All implementations must embed UnimplementedUserInfoServer
 // for forward compatibility.
@@ -78,6 +90,7 @@ type UserInfoServer interface {
 	GetUserNameByID(context.Context, *GetUserNameByIdRequest) (*GetUserNameByIdResponse, error)
 	GetUserIDBySessionID(context.Context, *GetUserIDBySessionIDRequest) (*GetUserIDBySessionIDResponse, error)
 	GetUsersByIds(context.Context, *GetUserByIDRequest) (*GetUserByIDResponse, error)
+	SearchUsers(context.Context, *SearchUsersRequest) (*SearchUsersResponse, error)
 	mustEmbedUnimplementedUserInfoServer()
 }
 
@@ -96,6 +109,9 @@ func (UnimplementedUserInfoServer) GetUserIDBySessionID(context.Context, *GetUse
 }
 func (UnimplementedUserInfoServer) GetUsersByIds(context.Context, *GetUserByIDRequest) (*GetUserByIDResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetUsersByIds not implemented")
+}
+func (UnimplementedUserInfoServer) SearchUsers(context.Context, *SearchUsersRequest) (*SearchUsersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SearchUsers not implemented")
 }
 func (UnimplementedUserInfoServer) mustEmbedUnimplementedUserInfoServer() {}
 func (UnimplementedUserInfoServer) testEmbeddedByValue()                  {}
@@ -172,6 +188,24 @@ func _UserInfo_GetUsersByIds_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserInfo_SearchUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchUsersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserInfoServer).SearchUsers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserInfo_SearchUsers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserInfoServer).SearchUsers(ctx, req.(*SearchUsersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserInfo_ServiceDesc is the grpc.ServiceDesc for UserInfo service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -190,6 +224,10 @@ var UserInfo_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetUsersByIds",
 			Handler:    _UserInfo_GetUsersByIds_Handler,
+		},
+		{
+			MethodName: "SearchUsers",
+			Handler:    _UserInfo_SearchUsers_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

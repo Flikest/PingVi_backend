@@ -39,7 +39,7 @@ func main() {
 
 	ginEntry := rkgin.GetGinEntry("sfu")
 
-	client, conn, err := clients.NewPermissionsClient(log)
+	client, conn, err := clients.NewMessengerClient(log)
 	if err != nil {
 		log.Error("error with creating permission client: ", "error", err)
 	}

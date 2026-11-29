@@ -4,7 +4,6 @@ import (
 	"log/slog"
 
 	pbMessenger "github.com/Flikest/PingVi_backend/gen/go/messenger"
-	pbUserPermissions "github.com/Flikest/PingVi_backend/gen/go/permissions"
 	pbUserInfo "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/infisical"
 	"github.com/Flikest/PingVi_backend/internal/repository"
@@ -25,7 +24,7 @@ type ServiceMessenger struct {
 
 type ServiceSFU struct {
 	Log        *slog.Logger
-	GrpcClient pbUserPermissions.PermissionsClient
+	GrpcClient pbMessenger.MessengerClient
 }
 
 type ServiceFileStorage struct {
@@ -44,6 +43,11 @@ type ServiceWallet struct {
 	Repository *repository.RepositoryWallet
 	Hub        *ExchangeHub
 	KMS        *infisical.KMSClient
+}
+
+type ServiceDrawing struct {
+	Log        *slog.Logger
+	Repository repository.ReposytoryDrawing
 }
 
 func NewSSOService(s *ServiceSSO) *ServiceSSO {

@@ -3,6 +3,7 @@ package deliverygrpc
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	pb "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	servicegrpc "github.com/Flikest/PingVi_backend/internal/services/grpc"
@@ -150,5 +151,32 @@ func (h *HandlerUserInfo) GetUserByID(
 	}
 
 	return &info, nil
+}
 
+func (s *HandlerUserInfo) SearchUsers(ctx context.Context, req *pb.SearchUsersRequest) (*pb.SearchUsersResponse, error) {
+	query := strings.TrimSpace(req.GetQuery())
+	if len([]rune(query)) < 2 {
+		return &pb.SearchUsersResponse{Users: []*pb.UsersInfo{}}, nil
+	}
+
+	limit := int(req.GetLimit())
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+
+	users, err := s.Service.SearchUsersByName(ctx, query, req.GetExcludeUserId(), limit)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to search users: %v", err)
+	}
+
+	respUsers := make([]*pb.UsersInfo, 0, len(users))
+	for _, u := range users {
+		respUsers = append(respUsers, &pb.UsersInfo{
+			Id:     u.ID,
+			Name:   u.Name,
+			Avatar: u.Avatar,
+		})
+	}
+
+	return &pb.SearchUsersResponse{Users: respUsers}, nil
 }

@@ -345,6 +345,110 @@ func (x *UsersInfo) GetAvatar() []string {
 	return nil
 }
 
+type SearchUsersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	ExcludeUserId string                 `protobuf:"bytes,3,opt,name=exclude_user_id,json=excludeUserId,proto3" json:"exclude_user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchUsersRequest) Reset() {
+	*x = SearchUsersRequest{}
+	mi := &file_user_info_user_info_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchUsersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchUsersRequest) ProtoMessage() {}
+
+func (x *SearchUsersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_info_user_info_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchUsersRequest.ProtoReflect.Descriptor instead.
+func (*SearchUsersRequest) Descriptor() ([]byte, []int) {
+	return file_user_info_user_info_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SearchUsersRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SearchUsersRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *SearchUsersRequest) GetExcludeUserId() string {
+	if x != nil {
+		return x.ExcludeUserId
+	}
+	return ""
+}
+
+type SearchUsersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Users         []*UsersInfo           `protobuf:"bytes,1,rep,name=users,proto3" json:"users,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchUsersResponse) Reset() {
+	*x = SearchUsersResponse{}
+	mi := &file_user_info_user_info_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchUsersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchUsersResponse) ProtoMessage() {}
+
+func (x *SearchUsersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_info_user_info_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchUsersResponse.ProtoReflect.Descriptor instead.
+func (*SearchUsersResponse) Descriptor() ([]byte, []int) {
+	return file_user_info_user_info_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SearchUsersResponse) GetUsers() []*UsersInfo {
+	if x != nil {
+		return x.Users
+	}
+	return nil
+}
+
 var File_user_info_user_info_proto protoreflect.FileDescriptor
 
 const file_user_info_user_info_proto_rawDesc = "" +
@@ -366,11 +470,18 @@ const file_user_info_user_info_proto_rawDesc = "" +
 	"\tUsersInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
-	"\x06avatar\x18\x03 \x03(\tR\x06avatar2\x9d\x02\n" +
+	"\x06avatar\x18\x03 \x03(\tR\x06avatar\"h\n" +
+	"\x12SearchUsersRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12&\n" +
+	"\x0fexclude_user_id\x18\x03 \x01(\tR\rexcludeUserId\"A\n" +
+	"\x13SearchUsersResponse\x12*\n" +
+	"\x05users\x18\x01 \x03(\v2\x14.user_info.UsersInfoR\x05users2\xeb\x02\n" +
 	"\bUserInfo\x12X\n" +
 	"\x0fGetUserNameByID\x12!.user_info.GetUserNameByIdRequest\x1a\".user_info.GetUserNameByIdResponse\x12g\n" +
 	"\x14GetUserIDBySessionID\x12&.user_info.GetUserIDBySessionIDRequest\x1a'.user_info.GetUserIDBySessionIDResponse\x12N\n" +
-	"\rGetUsersByIds\x12\x1d.user_info.GetUserByIDRequest\x1a\x1e.user_info.GetUserByIDResponseB\x14Z\x12./gen/go/user_infob\x06proto3"
+	"\rGetUsersByIds\x12\x1d.user_info.GetUserByIDRequest\x1a\x1e.user_info.GetUserByIDResponse\x12L\n" +
+	"\vSearchUsers\x12\x1d.user_info.SearchUsersRequest\x1a\x1e.user_info.SearchUsersResponseB\x14Z\x12./gen/go/user_infob\x06proto3"
 
 var (
 	file_user_info_user_info_proto_rawDescOnce sync.Once
@@ -384,7 +495,7 @@ func file_user_info_user_info_proto_rawDescGZIP() []byte {
 	return file_user_info_user_info_proto_rawDescData
 }
 
-var file_user_info_user_info_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_user_info_user_info_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_user_info_user_info_proto_goTypes = []any{
 	(*GetUserNameByIdRequest)(nil),       // 0: user_info.GetUserNameByIdRequest
 	(*GetUserNameByIdResponse)(nil),      // 1: user_info.GetUserNameByIdResponse
@@ -393,20 +504,25 @@ var file_user_info_user_info_proto_goTypes = []any{
 	(*GetUserByIDRequest)(nil),           // 4: user_info.GetUserByIDRequest
 	(*GetUserByIDResponse)(nil),          // 5: user_info.GetUserByIDResponse
 	(*UsersInfo)(nil),                    // 6: user_info.UsersInfo
+	(*SearchUsersRequest)(nil),           // 7: user_info.SearchUsersRequest
+	(*SearchUsersResponse)(nil),          // 8: user_info.SearchUsersResponse
 }
 var file_user_info_user_info_proto_depIdxs = []int32{
 	6, // 0: user_info.GetUserByIDResponse.users:type_name -> user_info.UsersInfo
-	0, // 1: user_info.UserInfo.GetUserNameByID:input_type -> user_info.GetUserNameByIdRequest
-	2, // 2: user_info.UserInfo.GetUserIDBySessionID:input_type -> user_info.GetUserIDBySessionIDRequest
-	4, // 3: user_info.UserInfo.GetUsersByIds:input_type -> user_info.GetUserByIDRequest
-	1, // 4: user_info.UserInfo.GetUserNameByID:output_type -> user_info.GetUserNameByIdResponse
-	3, // 5: user_info.UserInfo.GetUserIDBySessionID:output_type -> user_info.GetUserIDBySessionIDResponse
-	5, // 6: user_info.UserInfo.GetUsersByIds:output_type -> user_info.GetUserByIDResponse
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	6, // 1: user_info.SearchUsersResponse.users:type_name -> user_info.UsersInfo
+	0, // 2: user_info.UserInfo.GetUserNameByID:input_type -> user_info.GetUserNameByIdRequest
+	2, // 3: user_info.UserInfo.GetUserIDBySessionID:input_type -> user_info.GetUserIDBySessionIDRequest
+	4, // 4: user_info.UserInfo.GetUsersByIds:input_type -> user_info.GetUserByIDRequest
+	7, // 5: user_info.UserInfo.SearchUsers:input_type -> user_info.SearchUsersRequest
+	1, // 6: user_info.UserInfo.GetUserNameByID:output_type -> user_info.GetUserNameByIdResponse
+	3, // 7: user_info.UserInfo.GetUserIDBySessionID:output_type -> user_info.GetUserIDBySessionIDResponse
+	5, // 8: user_info.UserInfo.GetUsersByIds:output_type -> user_info.GetUserByIDResponse
+	8, // 9: user_info.UserInfo.SearchUsers:output_type -> user_info.SearchUsersResponse
+	6, // [6:10] is the sub-list for method output_type
+	2, // [2:6] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_user_info_user_info_proto_init() }
@@ -420,7 +536,7 @@ func file_user_info_user_info_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_info_user_info_proto_rawDesc), len(file_user_info_user_info_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

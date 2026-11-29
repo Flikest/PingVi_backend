@@ -463,6 +463,7 @@ func (s *ServiceMessenger) ReadMessageFromClient(ctx context.Context, client *Cl
 			return
 		}
 
+		channelID := inbound.ParseUUID(in.Message.ChannelID)
 		chatID := inbound.ParseUUID(in.Message.ChatID)
 		messageID := inbound.ParseSnowflake(in.Message.ID)
 		replyToID := inbound.ParseSnowflake(in.Message.ReplyToID)
@@ -486,6 +487,107 @@ func (s *ServiceMessenger) ReadMessageFromClient(ctx context.Context, client *Cl
 				UserID:    clientID,
 				MessageID: messageID,
 				At:        time.Now(),
+			})
+
+		case "join_room":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
+
+			if err := s.MessengerHub.addUserToVoice(ctx, chatID, clientID); err != nil {
+				s.Log.Error("error with add user to voice room: ", "error", err)
+				continue
+			}
+
+			s.MessengerHub.onSendAction(ctx, "join_room", dto.Message{
+				ChannelID: channelID,
+				ChatID:    chatID,
+				SenderID:  clientID,
+			})
+
+		case "leave_room":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
+
+			if err := s.MessengerHub.removeUserFromVoice(ctx, chatID, clientID); err != nil {
+				s.Log.Error("error with remove user from voice room: ", "error", err)
+				continue
+			}
+
+			s.MessengerHub.onSendAction(ctx, "leave_room", dto.Message{
+				ChannelID: channelID,
+				ChatID:    chatID,
+				SenderID:  clientID,
+			})
+
+		case "mute":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
+
+			if err := s.MessengerHub.muteUser(ctx, chatID, clientID); err != nil {
+				s.Log.Error("error with muted user in voice room: ", "error", err)
+				continue
+			}
+			s.MessengerHub.onSendAction(ctx, "mute", dto.Message{
+				ChannelID: channelID,
+				ChatID:    chatID,
+				SenderID:  clientID,
+			})
+
+		case "unmute":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
+
+			if err := s.MessengerHub.unmuteUser(ctx, chatID, clientID); err != nil {
+				s.Log.Error("error with unmuted user in voice room: ", "error", err)
+				continue
+			}
+
+			s.MessengerHub.onSendAction(ctx, "unmute", dto.Message{
+				ChannelID: channelID,
+				ChatID:    chatID,
+				SenderID:  clientID,
+			})
+
+		case "listen_turn_on":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
+
+			if err := s.MessengerHub.listernTurnOn(ctx, chatID, clientID); err != nil {
+				s.Log.Error("error with listen turn on user in voice room: ", "error", err)
+				continue
+			}
+
+			s.MessengerHub.onSendAction(ctx, "listen_turn_on", dto.Message{
+				ChannelID: channelID,
+				ChatID:    chatID,
+				SenderID:  clientID,
+			})
+
+		case "listen_turn_off":
+			if chatID == (gocql.UUID{}) {
+				s.Log.Warn("read: empty chat_id, skip")
+				continue
+			}
+
+			if err := s.MessengerHub.listenTurnOff(ctx, chatID, clientID); err != nil {
+				s.Log.Error("error with listen turn off user in voice room: ", "error", err)
+				continue
+			}
+
+			s.MessengerHub.onSendAction(ctx, "listen_turn_off", dto.Message{
+				ChannelID: channelID,
+				ChatID:    chatID,
+				SenderID:  clientID,
 			})
 
 		case "send":

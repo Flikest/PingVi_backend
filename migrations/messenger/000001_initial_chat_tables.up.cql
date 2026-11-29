@@ -140,6 +140,19 @@ CREATE TABLE IF NOT EXISTS group_members_by_user (
     PRIMARY KEY ((user_id), group_id)
 );
 
+CREATE TABLE IF NOT EXISTS public_communities_by_prefix (
+    prefix text,
+    name_lower text,
+    community_id uuid,
+    community_type text,
+    name text,
+    description text,
+    avatar_urls list<text>,
+    owner_id uuid,
+    created_at timestamp,
+    PRIMARY KEY ((prefix), name_lower, community_id)
+) WITH CLUSTERING ORDER BY (name_lower ASC, community_id ASC);
+
 
 CREATE TABLE IF NOT EXISTS messages (
     chat_id uuid,

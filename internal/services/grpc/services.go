@@ -14,11 +14,6 @@ type ServiceS3 struct {
 	Repository RepositoryS3
 }
 
-type ServicePermissions struct {
-	Log        *slog.Logger
-	Repository PermissionsRepository
-}
-
 type ServiceBots struct {
 	Log        *slog.Logger
 	Repository BotsRepository

@@ -1,0 +1,27 @@
+name: messenger-redis-stack
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: redis-messenger-instance
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-secret}
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_messenger_data:/data
+    networks:
+      - messenger-redis-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-secret}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis_messenger_data:
+    driver: local
+
+networks:
+  messenger-redis-net:
+    driver: bridge

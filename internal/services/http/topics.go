@@ -153,6 +153,21 @@ func (s *ServiceMessenger) GetAllTopics(ctx *gin.Context) {
 		return
 	}
 
+	for i, v := range topics {
+		if v.TopicType != "voice" {
+			continue
+		}
+
+		roomParticipants, err := s.MessengerHub.getVoiceRoomUsers(ctx, v.ID)
+		if err != nil {
+			s.Log.Error("error with selecting room particapiants: ", "error", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		topics[i].RoomParticipants = roomParticipants
+	}
+
 	ctx.JSON(http.StatusOK, topics)
 }
 
