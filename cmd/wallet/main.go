@@ -27,9 +27,9 @@ func main() {
 		log.Warn("Error loading .env file", "error", err)
 	}
 
-	boot := rkboot.NewBoot(rkboot.WithBootConfigPath("./configs/crypto_bridge/crypto_bridge.yaml", nil))
+	boot := rkboot.NewBoot(rkboot.WithBootConfigPath("./configs/wallet/wallet.yaml", nil))
 
-	entry := rkgin.GetGinEntry("crypto_bridge")
+	entry := rkgin.GetGinEntry("wallet")
 
 	ctx := context.Background()
 
@@ -48,7 +48,7 @@ func main() {
 		Log:        log,
 	})
 
-	deliveryhttp.RegisterExchangeRouter(&deliveryhttp.HandlerExhcnage{
+	deliveryhttp.RegisterWalletRouter(&deliveryhttp.HandlerWallet{
 		Service: service,
 		Router:  entry.Router,
 	})
@@ -61,8 +61,6 @@ func main() {
 	})
 
 	log.Info("Application started successfully")
-	log.Info("HTTP server listening on http://localhost:8080")
-	log.Info("gRPC server listening on port 50051")
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)

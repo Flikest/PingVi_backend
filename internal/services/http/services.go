@@ -47,7 +47,7 @@ type ServiceWallet struct {
 
 type ServiceDrawing struct {
 	Log        *slog.Logger
-	Repository repository.ReposytoryDrawing
+	Repository *repository.ReposytoryDrawing
 }
 
 func NewSSOService(s *ServiceSSO) *ServiceSSO {
@@ -95,5 +95,12 @@ func NewWalletService(s *ServiceWallet) *ServiceWallet {
 		Repository: s.Repository,
 		Hub:        s.Hub,
 		KMS:        s.KMS,
+	}
+}
+
+func NewDrawingService(s *ServiceDrawing) *ServiceDrawing {
+	return &ServiceDrawing{
+		Log:        s.Log,
+		Repository: s.Repository,
 	}
 }

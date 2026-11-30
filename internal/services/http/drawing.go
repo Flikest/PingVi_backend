@@ -17,7 +17,6 @@ type ChartQueryParams struct {
 	Symbol    string `form:"symbol" binding:"required"`
 }
 
-// getUserIDFromToken выносит повторяющуюся логику проверки JWT-токена
 func (s *ServiceDrawing) getUserIDFromToken(ctx *gin.Context) (uuid.UUID, bool) {
 	authHeader := ctx.Request.Header.Get("Authorization")
 	payload, err := tokens.Verify(authHeader, []byte(os.Getenv("JWT_SECRET")))
@@ -29,6 +28,19 @@ func (s *ServiceDrawing) getUserIDFromToken(ctx *gin.Context) (uuid.UUID, bool) 
 	return payload.ID, true
 }
 
+// AddDrawingElement godoc
+// @Summary      Сохранить или обновить элементы рисования
+// @Description  Принимает массив графических элементов и сохраняет (upsert) их для текущего пользователя
+// @Tags         drawing
+// @Accept       json
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        drawings  body      []dto.ChartDrawing  true  "Массив элементов рисования"
+// @Success      200       {object}  map[string]string   "status: ok"
+// @Failure      400       {object}  map[string]string   "Ошибка валидации JSON"
+// @Failure      401       {object}  map[string]string   "Неавторизован"
+// @Failure      500       {object}  map[string]string   "Внутренняя ошибка сервера"
+// @Router       /v1/drawing [post]
 func (s *ServiceDrawing) AddDrawingElement(ctx *gin.Context) {
 	userID, ok := s.getUserIDFromToken(ctx)
 	if !ok {
@@ -56,6 +68,19 @@ func (s *ServiceDrawing) AddDrawingElement(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
+// GetDrawingElements godoc
+// @Summary      Получить элементы рисования для графика
+// @Description  Возвращает список всех сохранённых элементов рисования пользователя по тикеру и таймфрейму
+// @Tags         drawing
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        symbol     query     string              true  "Тикер инструмента (например, BTCUSDT)"
+// @Param        timeframe  query     string              true  "Таймфрейм графика (например, 1h, 15m)"
+// @Success      200        {array}   dto.ChartDrawing
+// @Failure      400        {object}  map[string]string   "Отсутствуют обязательные query-параметры"
+// @Failure      401        {object}  map[string]string   "Неавторизован"
+// @Failure      500        {object}  map[string]string   "Внутренняя ошибка сервера"
+// @Router       /v1/drawing [get]
 func (s *ServiceDrawing) GetDrawingElements(ctx *gin.Context) {
 	userID, ok := s.getUserIDFromToken(ctx)
 	if !ok {
@@ -79,6 +104,19 @@ func (s *ServiceDrawing) GetDrawingElements(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, drawings)
 }
 
+// DeleteDrawing godoc
+// @Summary      Удалить конкретный элемент рисования
+// @Description  Удаляет один элемент рисования по его UUID
+// @Tags         drawing
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        drawing_id  path      string             true  "UUID элемента рисования" Format(uuid)
+// @Success      200         {object}  map[string]string  "status: ok"
+// @Failure      400         {object}  map[string]string  "Некорректный формат UUID"
+// @Failure      401         {object}  map[string]string  "Неавторизован"
+// @Failure      404         {object}  map[string]string  "Элемент не найден"
+// @Failure      500         {object}  map[string]string  "Внутренняя ошибка сервера"
+// @Router       /v1/drawing/{drawing_id} [delete]
 func (s *ServiceDrawing) DeleteDrawing(ctx *gin.Context) {
 	userID, ok := s.getUserIDFromToken(ctx)
 	if !ok {
@@ -106,6 +144,19 @@ func (s *ServiceDrawing) DeleteDrawing(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
+// ClearChartDrawings godoc
+// @Summary      Очистить все рисунки на графике
+// @Description  Удаляет все элементы рисования текущего пользователя для указанного тикера и таймфрейма
+// @Tags         drawing
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        symbol     query     string             true  "Тикер инструмента (например, BTCUSDT)"
+// @Param        timeframe  query     string             true  "Таймфрейм графика (например, 1h, 15m)"
+// @Success      200        {object}  map[string]string  "status: ok"
+// @Failure      400        {object}  map[string]string  "Отсутствуют обязательные query-параметры"
+// @Failure      401        {object}  map[string]string  "Неавторизован"
+// @Failure      500        {object}  map[string]string  "Внутренняя ошибка сервера"
+// @Router       /v1/drawing [delete]
 func (s *ServiceDrawing) ClearChartDrawings(ctx *gin.Context) {
 	userID, ok := s.getUserIDFromToken(ctx)
 	if !ok {

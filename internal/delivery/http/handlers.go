@@ -31,9 +31,14 @@ type HandlerBot struct {
 	Service *restapi.ServiceBots
 }
 
-type HandlerExhcnage struct {
+type HandlerWallet struct {
 	Router  *gin.Engine
 	Service *restapi.ServiceWallet
+}
+
+type HanderDrawing struct {
+	Router  *gin.Engine
+	Service *restapi.ServiceDrawing
 }
 
 func RegisterSSORouter(h *HandlerSSO) *gin.Engine {
@@ -197,26 +202,39 @@ func RegisterBotRouter(h *HandlerBot) *gin.Engine {
 	return h.Router
 }
 
-func RegisterExchangeRouter(h *HandlerExhcnage) {
+func RegisterWalletRouter(h *HandlerWallet) {
 	v1 := h.Router.Group("/v1")
 	{
-		exchangeRouter := v1.Group("/exchange")
+		walletRouter := v1.Group("/wallet")
 		{
-			exchangeRouter.GET("/balance/:account_type", middleware.IsAuthorized, h.Service.GetBalance)
-			exchangeRouter.GET("/transactions", middleware.IsAuthorized, h.Service.GetTransactions)
-			exchangeRouter.POST("/create", middleware.IsAuthorized, h.Service.CreateWallet)
-			exchangeRouter.GET("/snapshots", middleware.IsAuthorized, h.Service.GetSnapshot)
-			exchangeRouter.POST("/transaction/send", middleware.IsAuthorized, h.Service.SendTransaction)
-			exchangeRouter.GET("/swop/list_currencies_conversion/:exchange_name", middleware.IsAuthorized, h.Service.GetListCurrenciesConversion)
-			exchangeRouter.POST("/swop/convert_quote", middleware.IsAuthorized, h.Service.GetConvertQuote)
-			exchangeRouter.POST("/swop/convert", middleware.IsAuthorized, h.Service.ConfirmConvertQuote)
-			exchangeRouter.POST("/ws", middleware.IsAuthorized, h.Service.Handshake)
-			exchangeRouter.GET("/instruments/:instrument", middleware.IsAuthorized, h.Service.Searchinstruments)
-			exchangeRouter.GET("/canldes/:instrument/:exchange/:interval/:after", middleware.IsAuthorized, h.Service.GetCandles)
-			exchangeRouter.GET("/order_book/:instrument/:exchange/:interval/:after", middleware.IsAuthorized, h.Service.GetOrderBook)
-			exchangeRouter.POST("/api_keys/add", middleware.IsAuthorized, h.Service.AddExchangeApiKeys)
-			exchangeRouter.PUT("/api_keys/update", middleware.IsAuthorized, h.Service.UpdateExchangeApiKeys)
-			exchangeRouter.DELETE("/api_keys/delete", middleware.IsAuthorized, h.Service.DeleteExchangeApiKeys)
+			walletRouter.GET("/balance/:account_type", middleware.IsAuthorized, h.Service.GetBalance)
+			walletRouter.GET("/transactions", middleware.IsAuthorized, h.Service.GetTransactions)
+			walletRouter.POST("/create", middleware.IsAuthorized, h.Service.CreateWallet)
+			walletRouter.GET("/snapshots", middleware.IsAuthorized, h.Service.GetSnapshot)
+			walletRouter.POST("/transaction/send", middleware.IsAuthorized, h.Service.SendTransaction)
+			walletRouter.GET("/swop/list_currencies_conversion/:exchange_name", middleware.IsAuthorized, h.Service.GetListCurrenciesConversion)
+			walletRouter.POST("/swop/convert_quote", middleware.IsAuthorized, h.Service.GetConvertQuote)
+			walletRouter.POST("/swop/convert", middleware.IsAuthorized, h.Service.ConfirmConvertQuote)
+			walletRouter.POST("/ws", middleware.IsAuthorized, h.Service.Handshake)
+			walletRouter.GET("/instruments/:instrument", middleware.IsAuthorized, h.Service.Searchinstruments)
+			walletRouter.GET("/canldes/:instrument/:exchange/:interval/:after", middleware.IsAuthorized, h.Service.GetCandles)
+			walletRouter.GET("/order_book/:instrument/:exchange/:interval/:after", middleware.IsAuthorized, h.Service.GetOrderBook)
+			walletRouter.POST("/api_keys/add", middleware.IsAuthorized, h.Service.AddExchangeApiKeys)
+			walletRouter.PUT("/api_keys/update", middleware.IsAuthorized, h.Service.UpdateExchangeApiKeys)
+			walletRouter.DELETE("/api_keys/delete", middleware.IsAuthorized, h.Service.DeleteExchangeApiKeys)
+		}
+	}
+}
+
+func RegisterDrawingRouter(h *HanderDrawing) {
+	v1 := h.Router.Group("/v1")
+	{
+		drawingRouter := v1.Group("/drawing")
+		{
+			drawingRouter.POST("", h.Service.AddDrawingElement)
+			drawingRouter.GET("", h.Service.GetDrawingElements)
+			drawingRouter.DELETE("", h.Service.ClearChartDrawings)
+			drawingRouter.DELETE("/:drawing_id", h.Service.DeleteDrawing)
 		}
 	}
 }

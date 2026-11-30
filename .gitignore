@@ -2,8 +2,11 @@ sso.local.env
 messenger.local.env
 minIO.local.env
 infisical.local.env
+wallet.local.env
+drawing.local.env
+sfu.local.env
 
 pgdata
 redis.conf
 minio_storage
-exchange.local.env
+

@@ -57,7 +57,7 @@ tasks:
   raise-sso-prod:
       cmds:
       - sudo docker compose --env-file ./sso.prod.env -f redis-session.docker-compose.yaml up -d
-      - sudo docker compose --env-file ./sso.prod.env -f postgres.docker-compose.yaml up -d
+      - sudo docker compose --env-file ./sso.prod.env -f postgres-ssp.docker-compose.yaml up -d
       - sleep 3
       - go run cmd/migrator/main.go -env prod -db postgresql
       - sleep 3
@@ -109,20 +109,48 @@ tasks:
       - sleep 3
       - go run cmd/sfu/main.go -env prod
 
-  raise-crypto-bridge:
+  raise-wallet:
     cmds:
-      - sudo docker compose --env-file ./exchange.local.env -f postgres.docker-compose.yaml up -d
+      - sudo docker compose --env-file ./wallet.local.env -f postgres-wallet-docker.docker-compose.yaml up -d
       - sleep 3
       - sudo docker compose --env-file ./infisical.local.env -f infisical.docker-compose.yaml up -d
       - sleep 3
-      - go run cmd/crypto_bridge/main.go -env local
+      - go run cmd/wallet/main.go -env local
 
-  raise-crypto-bridge-prod:
+  raise-wallet -prod:
     cmds:
-      - sudo docker compose --env-file ./sso.prod.env -f postgres.docker-compose.yaml up -d
+      - sudo docker compose --env-file ./exchange.prod.env -f postgres-exchange-compose.yaml up -d
       - sleep 3
-      - sudo docker compose --env-file ./infisical.prod.env -f ethereum.docker-compose.yaml up -d
+      - sudo docker compose --env-file ./infisical.prod.env -f infisical.docker-compose.yaml up -d
       - sleep 3
-      - go run cmd/crypto_bridge/main.go -env prod
-  
+      - go run cmd/wallet/main.go -env prod
+
+  reise-bots:
+      - sudo docker compose --env-file ./bots.local.env -f postgres-bots.docker-compose.yaml
+      - sleep 3
+      - go run cmd/migrator/main.go -env ./sso.local.env -db postgresql
+      - sleep 3
+      - go run cmd/bots/main.go -env local
+
+  raise-bots-prod: 
+      - sudo docker compose --env-file ./bots.prod.env -f postgres-bots.docker-compose.yaml
+      - sleep 3
+      - go run cmd/migrator/main.go -env ./bots.prod.env -db postgresql
+      - sleep 3
+      - go run cmd/bots/main.go -env prod
+      
+  raise-drawing:
+    cmds:
+      - sudo docker compose --env-file ./drawing.local.env -f postgres-drawing.docker-compose.yaml
+      - sleep 3
+      - go run cmd/migrator/main.go -env ./drawing.local.env -db postgresql
+      - sleep 3
+      - go run cmd/drawing/main.go -env local
+  raise-drawing-prod:
+    cmds:
+      - sudo docker compose --env-file ./drawing.prod.env -f postgres-drawing.docker-compose.yaml
+      - sleep 3
+      - go run cmd/migrator/main.go -env ./drawing.prod.env -db postgresql
+      - sleep 3
+      - go run cmd/drawing/main.go -env prod
   

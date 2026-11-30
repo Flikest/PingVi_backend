@@ -18,9 +18,17 @@ import (
 )
 
 type BotMessengerHub struct {
-	mu       sync.RWMutex
 	Messages map[string]chan []Message
 	Answers  chan []Message
+
+	mu sync.RWMutex
+}
+
+func NewBotMessengerHub(h *BotMessengerHub) *BotMessengerHub {
+	return &BotMessengerHub{
+		Messages: h.Messages,
+		Answers:  h.Answers,
+	}
 }
 
 func (s *ServiceBots) GetMessages(ctx *gin.Context) {
