@@ -1,6 +1,7 @@
 package servicehttp
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -58,6 +59,15 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
+		if lastMessage == nil {
+			s.Log.Warn("no last message for group, using empty",
+				"group_id", group.ID.String(),
+			)
+			lastMessage = &dto.Message{}
+		}
+
+		lastMessage.IsSystem = lastMessage.SenderID == gocql.UUID{}
+		lastMessage.IsMy = lastMessage.SenderID == userID
 
 		unread, err := s.Repository.SelectUnreadCountMessage(ctx.Request.Context(), userID, group.ID)
 		if err != nil {
@@ -77,6 +87,7 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			Type:           "group",
 			Communities:    group,
 			LastMessage:    *lastMessage,
+			SendedAt:       lastMessage.CreatedAt,
 			IsBot:          false,
 			IsMuted:        isMuted,
 			UnreadMessages: int(unread),
@@ -109,6 +120,23 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
+		if lastMessage == nil {
+			s.Log.Warn("no last message for channel topics, using empty",
+				"channel_id", channel.ID.String(),
+				"topic_ids_count", len(topicIDs),
+			)
+			lastMessage = &dto.Message{}
+		}
+
+		s.Log.Info("GetStartMyChats: channel loop",
+			"channel_id", channel.ID.String(),
+			"topic_ids_count", len(topicIDs),
+		)
+
+		s.Log.Info("GetStartMyChats: SelectLastMessageByTopicIDs returned",
+			"last_message_nil", lastMessage == nil,
+			"err", err,
+		)
 
 		channelID, err := s.Repository.SelectChannelIDByTopicID(ctx.Request.Context(), lastMessage.ChatID)
 		if err != nil {
@@ -195,6 +223,9 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			return
 		}
 
+		lastMessage.IsSystem = lastMessage.SenderID == gocql.UUID{}
+		lastMessage.IsMy = lastMessage.SenderID == userID
+
 		unread, err := s.Repository.SelectUnreadCountMessage(ctx.Request.Context(), userID, pc.ID)
 		if err != nil {
 			s.Log.Error("error with select unread messages count: ", "error", err)
@@ -211,6 +242,7 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			Type:           "personal_chat",
 			Communities:    pc,
 			LastMessage:    *lastMessage,
+			SendedAt:       lastMessage.CreatedAt,
 			IsBot:          false,
 			IsMuted:        false,
 			UnreadMessages: int(unread),
@@ -301,6 +333,8 @@ func (s *ServiceMessenger) SearchCommunities(ctx *gin.Context) {
 			IsBot: false,
 		})
 	}
+
+	fmt.Println(results)
 
 	ctx.JSON(http.StatusOK, results)
 }

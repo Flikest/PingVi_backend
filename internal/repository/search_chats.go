@@ -36,7 +36,7 @@ func (r *RepositoryMessenger) upsertPublicCommunity(
 	q := r.Session.ContextQuery(ctx,
 		`INSERT INTO messenger_keyspace.public_communities_by_prefix
 		 (prefix, name_lower, community_id, community_type, name, description, avatar_urls, owner_id, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (:prefix, :name_lower, :community_id, :community_type, :name, :description, :avatar_urls, :owner_id, :created_at)`,
 		[]string{":prefix", ":name_lower", ":community_id", ":community_type", ":name", ":description", ":avatar_urls", ":owner_id", ":created_at"},
 	).BindMap(map[string]interface{}{
 		":prefix":         prefix,
@@ -61,7 +61,7 @@ func (r *RepositoryMessenger) deletePublicCommunity(ctx context.Context, id gocq
 
 	q := r.Session.ContextQuery(ctx,
 		`DELETE FROM messenger_keyspace.public_communities_by_prefix
-		 WHERE prefix = ? AND name_lower = ? AND community_id = ?`,
+		 WHERE prefix = :prefix AND name_lower = :name_lower AND community_id = :community_id`,
 		[]string{":prefix", ":name_lower", ":community_id"},
 	).BindMap(map[string]interface{}{
 		":prefix":       prefix,
@@ -72,7 +72,6 @@ func (r *RepositoryMessenger) deletePublicCommunity(ctx context.Context, id gocq
 	return q.ExecRelease()
 }
 
-// SearchPublicCommunities — метод поиска по названию
 func (r *RepositoryMessenger) SearchPublicCommunities(ctx context.Context, query string, limit int) ([]dto.SearchedCommunity, error) {
 	prefix, queryLower, ok := makePrefixAndLower(query)
 	if !ok {
@@ -84,8 +83,8 @@ func (r *RepositoryMessenger) SearchPublicCommunities(ctx context.Context, query
 	q := r.Session.ContextQuery(ctx,
 		`SELECT community_id, community_type, name, description, avatar_urls, owner_id, created_at
 		 FROM messenger_keyspace.public_communities_by_prefix
-		 WHERE prefix = ? AND name_lower >= ? AND name_lower < ?
-		 LIMIT ?`,
+		 WHERE prefix = :prefix AND name_lower >= :lower AND name_lower < :upper
+		 LIMIT :limit`,
 		[]string{":prefix", ":lower", ":upper", ":limit"},
 	).BindMap(map[string]interface{}{
 		":prefix": prefix,

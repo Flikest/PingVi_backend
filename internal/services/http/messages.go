@@ -19,6 +19,7 @@ import (
 	pbUserInfo "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	"github.com/Flikest/PingVi_backend/internal/delivery/inbound"
+	rabbitmq "github.com/Flikest/PingVi_backend/internal/rabbit_mq"
 	"github.com/Flikest/PingVi_backend/internal/repository"
 	mimetype "github.com/Flikest/PingVi_backend/pkg/mime_type"
 	"github.com/Flikest/PingVi_backend/pkg/tokens"
@@ -100,9 +101,58 @@ func (c *Client) Push(msg Message) bool {
 	}
 }
 
+func switchMessageByType(block dto.Block) string {
+	switch block.Type {
+	case "invest chart":
+		return "invest chart 📈"
+	case "math chart":
+		return "math chart 📐"
+	case "geo":
+		return "geolocation 📍"
+	case "voice":
+		return "voice message 🎤"
+	case "contact":
+		return "contact 📱"
+	case "file":
+		return "file 📁"
+	case "image":
+		return "image 🖼️"
+	case "video":
+		return "video 📹"
+	case "ring":
+		return "ring message 📹"
+	case "audio":
+		return "audio 🔊"
+	default:
+		return block.Message
+	}
+}
+
+func extractMessagePreview(rawJSON string) (string, error) {
+	var blocks []dto.Block
+	if err := json.Unmarshal([]byte(rawJSON), &blocks); err != nil {
+		return "", err
+	}
+	if len(blocks) == 0 {
+		return "", nil
+	}
+
+	var message string
+	for index, value := range blocks {
+		if index+1 != len(blocks) {
+			message = message + switchMessageByType(value) + "\n\n"
+		} else {
+			message = message + switchMessageByType(value)
+		}
+	}
+
+	return message, nil
+}
+
 type MessengerHub struct {
 	Clients             map[string]*Client
 	Redis               *redis.Client
+	Producer            *rabbitmq.Producer
 	RepositoryMessenger *repository.RepositoryMessenger
 	Log                 *slog.Logger
 	GrpcClient          pbUserInfo.UserInfoClient
@@ -115,6 +165,7 @@ func NewMessengerHub(h *MessengerHub) *MessengerHub {
 	return &MessengerHub{
 		Clients:             h.Clients,
 		Redis:               h.Redis,
+		Producer:            h.Producer,
 		RepositoryMessenger: h.RepositoryMessenger,
 		Log:                 h.Log,
 		GrpcClient:          h.GrpcClient,
@@ -321,62 +372,195 @@ func (h *MessengerHub) broadcast(ctx context.Context, message Message) error {
 		participantsGroup    []dto.GroupMember
 		participantsChannel  []gocql.UUID
 		errGroup, errChannel error
+
+		groupInfo   dto.Group
+		channelInfo dto.Channel
+		topicName   string
 	)
+
+	h.Log.Info("broadcast: start",
+		"chat_id", message.Message.ChatID.String(),
+		"channel_id", message.Message.ChannelID.String(),
+		"sender_id", message.Message.SenderID.String(),
+		"message_id", message.Message.ID.String(),
+	)
+
+	rawPreviewText, err := extractMessagePreview(message.Message.Message)
+	if err != nil {
+		h.Log.Error("broadcast: extractMessagePreview failed", "error", err)
+	}
+	h.Log.Info("broadcast: preview extracted",
+		"raw_preview_len", len(rawPreviewText),
+	)
+
+	isSendPushNotify := true
+	var senderName, senderAvatar string
+
+	if message.Message.SenderID == (gocql.UUID{}) {
+		senderName = "system"
+		h.Log.Info("broadcast: system message, skipping GetUsersByIds")
+	} else {
+		userIDs := []string{message.Message.SenderID.String()}
+		h.Log.Info("broadcast: calling GetUsersByIds", "user_ids", userIDs)
+
+		response, err := h.GrpcClient.GetUsersByIds(ctx, &pbUserInfo.GetUserByIDRequest{
+			UserIds: userIDs,
+		})
+		h.Log.Info("broadcast: GetUsersByIds returned",
+			"err", err,
+			"response_nil", response == nil,
+		)
+
+		if err != nil || response == nil || len(response.GetUsers()) == 0 {
+			h.Log.Error("broadcast: error with getting user by id",
+				"error", err,
+				"response_nil", response == nil,
+			)
+			isSendPushNotify = false
+		} else {
+			user := response.GetUsers()[0]
+			senderName = user.GetName()
+			if len(user.Avatar) > 0 {
+				senderAvatar = user.GetAvatar()[0]
+			}
+			h.Log.Info("broadcast: sender resolved",
+				"name", senderName,
+				"avatar", senderAvatar,
+			)
+		}
+	}
 
 	var wg sync.WaitGroup
 	wg.Add(2)
 
 	go func() {
 		defer wg.Done()
+		h.Log.Info("broadcast: goroutine group: start")
+
 		participantsGroup, errGroup = h.RepositoryMessenger.SelectAllMembersGroup(ctx, message.Message.ChatID)
-		h.Log.Info("broadcast: group members",
-			"chatID", message.Message.ChatID,
+		h.Log.Info("broadcast: goroutine group: SelectAllMembersGroup returned",
 			"count", len(participantsGroup),
 			"err", errGroup,
 		)
+		if errGroup != nil || len(participantsGroup) == 0 {
+			return
+		}
+
+		group, err := h.RepositoryMessenger.SelectGroupByID(ctx, message.Message.ChatID)
+		h.Log.Info("broadcast: goroutine group: SelectGroupByID returned",
+			"err", err,
+			"group_name", group.Name,
+		)
+		if err != nil {
+			h.Log.Error("broadcast: failed to select group by id",
+				"chatID", message.Message.ChatID,
+				"error", err,
+			)
+			return
+		}
+		groupInfo = group
 	}()
 
 	go func() {
 		defer wg.Done()
-		participantsChannel, errChannel = h.RepositoryMessenger.SelectChannelMemberIds(ctx, message.Message.ChatID)
-		h.Log.Info("broadcast: channel members (by chatID)",
-			"chatID", message.Message.ChatID,
+		h.Log.Info("broadcast: goroutine channel: start")
+
+		targetChannelID := message.Message.ChatID
+
+		participantsChannel, errChannel = h.RepositoryMessenger.SelectChannelMemberIds(ctx, targetChannelID)
+		h.Log.Info("broadcast: goroutine channel: SelectChannelMemberIds (by chat_id) returned",
 			"count", len(participantsChannel),
 			"err", errChannel,
 		)
-		if errChannel != nil {
-			return
-		}
-		if len(participantsChannel) > 0 {
-			return
+
+		if errChannel != nil || len(participantsChannel) == 0 {
+			resolvedID, err := h.RepositoryMessenger.SelectChannelIDByTopicID(ctx, message.Message.ChatID)
+			h.Log.Info("broadcast: goroutine channel: SelectChannelIDByTopicID returned",
+				"resolved_id", resolvedID.String(),
+				"err", err,
+			)
+			if err != nil {
+				h.Log.Warn("broadcast: failed to resolve channel by topic",
+					"error", err,
+					"topicID", message.Message.ChatID,
+				)
+				return
+			}
+			targetChannelID = resolvedID
+
+			participantsChannel, errChannel = h.RepositoryMessenger.SelectChannelMemberIds(ctx, targetChannelID)
+			h.Log.Info("broadcast: goroutine channel: SelectChannelMemberIds (by resolved channel_id) returned",
+				"count", len(participantsChannel),
+				"err", errChannel,
+			)
+			if errChannel != nil || len(participantsChannel) == 0 {
+				return
+			}
+
+			if tName, err := h.RepositoryMessenger.SelectTopicName(ctx, message.Message.ChatID, message.Message.ChannelID); err == nil {
+				topicName = tName
+				h.Log.Info("broadcast: goroutine channel: SelectTopicName returned", "topic_name", topicName)
+			} else {
+				h.Log.Warn("broadcast: goroutine channel: SelectTopicName failed", "error", err)
+			}
 		}
 
-		channelID, err := h.RepositoryMessenger.SelectChannelIDByTopicID(ctx, message.Message.ChatID)
+		channel, err := h.RepositoryMessenger.SelectChannelByID(ctx, targetChannelID)
+		h.Log.Info("broadcast: goroutine channel: SelectChannelByID returned",
+			"err", err,
+			"channel_name", channel.Name,
+		)
 		if err != nil {
-			h.Log.Warn("failed to resolve channel by topic", "error", err, "topicID", message.Message.ChatID)
+			h.Log.Error("broadcast: error with select channel by id",
+				"channelID", targetChannelID,
+				"error", err,
+			)
 			return
 		}
-		participantsChannel, errChannel = h.RepositoryMessenger.SelectChannelMemberIds(ctx, channelID)
-		h.Log.Info("broadcast: channel members (by resolved channel)",
-			"channelID", channelID,
-			"count", len(participantsChannel),
-			"err", errChannel,
-		)
+		channelInfo = channel
 	}()
 
 	wg.Wait()
+	h.Log.Info("broadcast: both goroutines finished",
+		"participants_group", len(participantsGroup),
+		"participants_channel", len(participantsChannel),
+		"err_group", errGroup,
+		"err_channel", errChannel,
+	)
 
 	if len(participantsGroup) == 0 && len(participantsChannel) == 0 {
-		h.Log.Warn("broadcast: no participants",
-			"chatID", message.Message.ChatID,
-			"errGroup", errGroup,
-			"errChannel", errChannel,
-		)
 		if errGroup != nil && errChannel != nil {
 			return fmt.Errorf("%w: group err: %v, channel err: %v", errNoParticipants, errGroup, errChannel)
 		}
 		return errNoParticipants
 	}
+
+	var chatTitle, chatAvatar, pushMessage string
+	isGroup := len(participantsGroup) > 0
+
+	if isGroup {
+		chatTitle = groupInfo.Name
+		if len(groupInfo.AvatarLinks) > 0 {
+			chatAvatar = groupInfo.AvatarLinks[0]
+		}
+		pushMessage = rawPreviewText
+	} else {
+		chatTitle = channelInfo.Name
+		if len(channelInfo.IconURLs) > 0 {
+			chatAvatar = channelInfo.IconURLs[0]
+		}
+		if topicName != "" {
+			pushMessage = fmt.Sprintf("# %s: %s", topicName, rawPreviewText)
+		} else {
+			pushMessage = rawPreviewText
+		}
+	}
+
+	h.Log.Info("broadcast: chat info prepared",
+		"is_group", isGroup,
+		"chat_title", chatTitle,
+		"push_message_len", len(pushMessage),
+	)
 
 	recipients := make(map[string]struct{}, len(participantsGroup)+len(participantsChannel))
 	for _, m := range participantsGroup {
@@ -387,25 +571,72 @@ func (h *MessengerHub) broadcast(ctx context.Context, message Message) error {
 	}
 
 	h.mu.RLock()
-	defer h.mu.RUnlock()
-
-	h.Log.Info("broadcast: recipients",
-		"chatID", message.Message.ChatID,
-		"recipients", len(recipients),
-		"onlineClients", len(h.Clients),
-	)
+	var notOnlineUsers []string
+	senderIDStr := message.Message.SenderID.String()
 
 	for userID := range recipients {
 		client, exists := h.Clients[userID]
-		if !exists {
+		if !exists || client == nil {
+			notOnlineUsers = append(notOnlineUsers, userID)
 			continue
 		}
-		msg := message
-		msg.Message.IsMy = userID == message.Message.SenderID.String()
 
+		msg := message
+		msg.Message.IsMy = userID == senderIDStr
 		client.Push(msg)
 	}
+	h.mu.RUnlock()
 
+	h.Log.Info("broadcast: online delivery done",
+		"recipients_total", len(recipients),
+		"not_online", len(notOnlineUsers),
+	)
+
+	if isSendPushNotify && len(notOnlineUsers) > 0 && pushMessage != "" {
+		h.Log.Info("broadcast: preparing push notify",
+			"not_online_count", len(notOnlineUsers),
+			"push_message_len", len(pushMessage),
+		)
+
+		bodyBytes, err := json.Marshal(dto.Body{
+			ChatID:       message.Message.ChatID.String(),
+			ChatTitle:    chatTitle,
+			IsGroup:      isGroup,
+			SenderID:     senderIDStr,
+			SenderName:   senderName,
+			SenderAvatar: senderAvatar,
+			ChatAvatar:   chatAvatar,
+			Text:         pushMessage,
+		})
+		if err != nil {
+			h.Log.Error("broadcast: error with marshling notify message", "error", err)
+			return err
+		}
+
+		notifyEvent := dto.NotifyEvent{
+			Event:   "send",
+			UserIds: notOnlineUsers,
+			Body:    bodyBytes,
+		}
+
+		h.Log.Info("broadcast: publishing notify event",
+			"event", notifyEvent.Event,
+			"user_ids_count", len(notifyEvent.UserIds),
+		)
+		if err := h.Producer.Publish(ctx, notifyEvent); err != nil {
+			h.Log.Error("broadcast: error with publishing notify message", "error", err)
+		} else {
+			h.Log.Info("broadcast: notify event published")
+		}
+	} else {
+		h.Log.Info("broadcast: push notify skipped",
+			"is_send_push_notify", isSendPushNotify,
+			"not_online_count", len(notOnlineUsers),
+			"push_message_empty", pushMessage == "",
+		)
+	}
+
+	h.Log.Info("broadcast: done")
 	return nil
 }
 

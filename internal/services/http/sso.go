@@ -1,6 +1,7 @@
 package servicehttp
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -79,6 +80,28 @@ func (s *ServiceSSO) Login(ctx *gin.Context) {
 		s.Log.Error("error with loginning user: ", "error", err)
 		ctx.JSON(status, err)
 		return
+	}
+
+	if response.SessionID != uuid.Nil {
+		userID, err := s.Repository.SelectUserIDBySessionID(ctx.Request.Context(), response.SessionID.String())
+		if err != nil {
+			s.Log.Error("error with selecting user id by session id: ", "error", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		bodyBytes, err := json.Marshal(dto.PushToken{
+			Token:  body.NotifyToken,
+			UserID: userID,
+			At:     time.Now(),
+		})
+
+		s.Producer.Publish(ctx.Request.Context(), dto.NotifyEvent{
+			Event:   "add_token",
+			UserIds: []string{userID.String()},
+			Body:    bodyBytes,
+		})
+
 	}
 
 	ctx.SetCookie(

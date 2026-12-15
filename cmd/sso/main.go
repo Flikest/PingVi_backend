@@ -13,6 +13,7 @@ import (
 	"github.com/Flikest/PingVi_backend/internal/database/redis"
 	deliverygrpc "github.com/Flikest/PingVi_backend/internal/delivery/grpc"
 	deliveryhttp "github.com/Flikest/PingVi_backend/internal/delivery/http"
+	rabbitmq "github.com/Flikest/PingVi_backend/internal/rabbit_mq"
 	"github.com/Flikest/PingVi_backend/internal/repository"
 	servicegrpc "github.com/Flikest/PingVi_backend/internal/services/grpc"
 	servicehttp "github.com/Flikest/PingVi_backend/internal/services/http"
@@ -77,9 +78,17 @@ func main() {
 		RDB: redisClient,
 	})
 
+	amqpClient, err := rabbitmq.NewClient(os.Getenv("AMQP_CONNECTING_PATH"))
+	if err != nil {
+		panic("error with connect to rabbit 😭😭😭")
+	}
+
+	producer, err := rabbitmq.NewProducer(amqpClient, "push_message")
+
 	ssoService := servicehttp.NewSSOService(&servicehttp.ServiceSSO{
 		Log:        log,
 		Repository: ssoRepository,
+		Producer:   producer,
 	})
 
 	userInfoRepository := ssoRepository

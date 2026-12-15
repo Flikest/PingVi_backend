@@ -6,6 +6,7 @@ import (
 	pbMessenger "github.com/Flikest/PingVi_backend/gen/go/messenger"
 	pbUserInfo "github.com/Flikest/PingVi_backend/gen/go/user_info"
 	"github.com/Flikest/PingVi_backend/internal/infisical"
+	rabbitmq "github.com/Flikest/PingVi_backend/internal/rabbit_mq"
 	"github.com/Flikest/PingVi_backend/internal/repository"
 )
 
@@ -13,6 +14,7 @@ type ServiceSSO struct {
 	Log        *slog.Logger
 	Repository *repository.RepositorySSO
 	Client     pbMessenger.MessengerClient
+	Producer   *rabbitmq.Producer
 }
 
 type ServiceMessenger struct {
@@ -47,7 +49,7 @@ type ServiceWallet struct {
 
 type ServiceDrawing struct {
 	Log        *slog.Logger
-	Repository *repository.ReposytoryDrawing
+	Repository *repository.RepositoryDrawing
 }
 
 func NewSSOService(s *ServiceSSO) *ServiceSSO {
@@ -55,6 +57,7 @@ func NewSSOService(s *ServiceSSO) *ServiceSSO {
 		Log:        s.Log,
 		Repository: s.Repository,
 		Client:     s.Client,
+		Producer:   s.Producer,
 	}
 }
 

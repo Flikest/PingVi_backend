@@ -37,7 +37,12 @@ type RepositoryWallet struct {
 	DB  *pgxpool.Pool
 }
 
-type ReposytoryDrawing struct {
+type RepositoryDrawing struct {
+	Log *slog.Logger
+	DB  *pgxpool.Pool
+}
+
+type RepositoryNotifications struct {
 	Log *slog.Logger
 	DB  *pgxpool.Pool
 }
@@ -79,8 +84,15 @@ func NewRepositoryWallet(r *RepositoryWallet) *RepositoryWallet {
 	}
 }
 
-func NewReposytoryDrawing(r *ReposytoryDrawing) *ReposytoryDrawing {
-	return &ReposytoryDrawing{
+func NewReposytoryDrawing(r *RepositoryDrawing) *RepositoryDrawing {
+	return &RepositoryDrawing{
+		Log: r.Log,
+		DB:  r.DB,
+	}
+}
+
+func NewRepositoryNotificaton(r *RepositoryNotifications) *RepositoryNotifications {
+	return &RepositoryNotifications{
 		Log: r.Log,
 		DB:  r.DB,
 	}

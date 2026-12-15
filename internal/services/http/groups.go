@@ -91,7 +91,6 @@ func (s *ServiceMessenger) CreateGroup(ctx *gin.Context) {
 	}
 	if err := s.Repository.InsertGroupMember(ctx.Request.Context(), ownerMember); err != nil {
 		s.Log.Error("error with adding owner to group: ", "error", err)
-		// тут можно решить: откатывать группу или просто вернуть ошибку
 		ctx.JSON(http.StatusInternalServerError, err)
 		return
 	}

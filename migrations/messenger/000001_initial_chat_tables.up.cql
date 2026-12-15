@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS invitation_links (
     used_count int,
     expires_at timestamp,
     created_at timestamp
-);
+    );
 
 CREATE INDEX IF NOT EXISTS idx_invite_code ON invitation_links (invite_code);
 

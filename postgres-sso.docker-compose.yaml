@@ -1,3 +1,5 @@
+name: pingvi-sso
+
 services:
   postgres:
     image: postgres:latest
@@ -10,7 +12,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - ./pgdata:/var/lib/postgresql/data/pgdata
+      - ./pgdata-sso:/var/lib/postgresql/data/pgdata
     deploy:
       resources:
         limits:
@@ -27,7 +29,3 @@ services:
                -c checkpoint_completion_target=0.7
                -c wal_buffers=16MB
                -c default_statistics_target=100
-
-volumes:
-  pgdata:
-    driver: local

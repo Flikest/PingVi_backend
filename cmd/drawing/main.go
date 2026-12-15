@@ -45,7 +45,7 @@ func main() {
 		ConnPath: os.Getenv("POSTGRES_CONNECTION_PATH"),
 	})
 
-	repository := repository.NewReposytoryDrawing(&repository.ReposytoryDrawing{
+	repository := repository.NewReposytoryDrawing(&repository.RepositoryDrawing{
 		Log: log,
 		DB:  db,
 	})

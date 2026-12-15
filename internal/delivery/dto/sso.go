@@ -30,11 +30,12 @@ type UpdatePasswordRequest struct {
 }
 
 type LogInRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Device   string `json:"device"`
-	Lat      string `json:"lat"`
-	Long     string `json:"long"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	Device      string `json:"device"`
+	Lat         string `json:"lat"`
+	Long        string `json:"long"`
+	NotifyToken string `json:"notify_token"`
 }
 
 type LogInResponse struct {

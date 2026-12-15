@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (r *ReposytoryDrawing) GetDrawings(ctx context.Context, userID uuid.UUID, symbol, timeframe string) ([]dto.ChartDrawing, error) {
+func (r *RepositoryDrawing) GetDrawings(ctx context.Context, userID uuid.UUID, symbol, timeframe string) ([]dto.ChartDrawing, error) {
 	query := `
 		SELECT id, user_id, symbol, timeframe, type, coordinates, payload, z_index, created_at, updated_at
 		FROM chart_drawings
@@ -35,7 +35,7 @@ func (r *ReposytoryDrawing) GetDrawings(ctx context.Context, userID uuid.UUID, s
 	return drawings, nil
 }
 
-func (r *ReposytoryDrawing) UpsertDrawings(ctx context.Context, drawings []dto.ChartDrawing) error {
+func (r *RepositoryDrawing) UpsertDrawings(ctx context.Context, drawings []dto.ChartDrawing) error {
 	if len(drawings) == 0 {
 		return nil
 	}
@@ -88,7 +88,7 @@ func (r *ReposytoryDrawing) UpsertDrawings(ctx context.Context, drawings []dto.C
 	return nil
 }
 
-func (r *ReposytoryDrawing) DeleteDrawing(ctx context.Context, userID, drawingID uuid.UUID) error {
+func (r *RepositoryDrawing) DeleteDrawing(ctx context.Context, userID, drawingID uuid.UUID) error {
 	query := `
 		DELETE FROM chart_drawings
 		WHERE id = $1 AND user_id = $2
@@ -106,7 +106,7 @@ func (r *ReposytoryDrawing) DeleteDrawing(ctx context.Context, userID, drawingID
 	return nil
 }
 
-func (r *ReposytoryDrawing) ClearChartDrawings(ctx context.Context, userID uuid.UUID, symbol, timeframe string) error {
+func (r *RepositoryDrawing) ClearChartDrawings(ctx context.Context, userID uuid.UUID, symbol, timeframe string) error {
 	query := `
 		DELETE FROM chart_drawings
 		WHERE user_id = $1 AND symbol = $2 AND timeframe = $3

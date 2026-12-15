@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 
 	"github.com/Flikest/PingVi_backend/internal/clients"
 	"github.com/Flikest/PingVi_backend/internal/config"
@@ -11,6 +12,7 @@ import (
 	"github.com/Flikest/PingVi_backend/internal/database/scylla"
 	deliverygrpc "github.com/Flikest/PingVi_backend/internal/delivery/grpc"
 	deliveryhttp "github.com/Flikest/PingVi_backend/internal/delivery/http"
+	rabbitmq "github.com/Flikest/PingVi_backend/internal/rabbit_mq"
 	"github.com/Flikest/PingVi_backend/internal/repository"
 	servicegrpc "github.com/Flikest/PingVi_backend/internal/services/grpc"
 	servicehttp "github.com/Flikest/PingVi_backend/internal/services/http"
@@ -58,6 +60,13 @@ func main() {
 
 	ctx := context.Background()
 
+	amqpClient, err := rabbitmq.NewClient(os.Getenv("AMQP_CONNECTING_PATH"))
+	if err != nil {
+		panic("error with connect to rabbit 😭😭😭")
+	}
+
+	producer, err := rabbitmq.NewProducer(amqpClient, "push_message")
+
 	entry := rkgin.GetGinEntry("messenger")
 	grpcEntry := rkgrpc.GetGrpcEntry("messenger")
 
@@ -75,25 +84,26 @@ func main() {
 		fmt.Println(err)
 		return
 	}
-
-	MessengerHub := servicehttp.NewMessengerHub(&servicehttp.MessengerHub{
-		Clients:             make(map[string]*servicehttp.Client),
-		Redis:               redisClient,
-		RepositoryMessenger: repository,
-		Log:                 log,
-		Node:                node,
-	})
-
 	client, conn, err := clients.NewUserInfoClient(log)
 	if err != nil {
 		panic(fmt.Errorf("failed to connect to userinfo service: %w", err))
 	}
 
+	messengerHub := servicehttp.NewMessengerHub(&servicehttp.MessengerHub{
+		Clients:             make(map[string]*servicehttp.Client),
+		Redis:               redisClient,
+		GrpcClient:          client,
+		Producer:            producer,
+		RepositoryMessenger: repository,
+		Log:                 log,
+		Node:                node,
+	})
+
 	service := servicehttp.NewMessengerService(&servicehttp.ServiceMessenger{
 		Log:          log,
 		Repository:   repository,
 		Client:       client,
-		MessengerHub: MessengerHub,
+		MessengerHub: messengerHub,
 	})
 
 	messengerGrpcRepository := repository

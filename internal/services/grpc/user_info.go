@@ -3,6 +3,7 @@ package servicegrpc
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Flikest/PingVi_backend/internal/delivery/dto"
 	"github.com/google/uuid"
@@ -66,6 +67,7 @@ func (s *ServiceUserInfo) GetUsersByIds(ctx context.Context, userIDs []uuid.UUID
 	}
 
 	user, err = s.Repository.SelectUsersByIDs(ctx, userIDs)
+	fmt.Println(user)
 	if err != nil {
 		s.Log.Error("error with selecting user by id: ", "error", err)
 		return nil, err

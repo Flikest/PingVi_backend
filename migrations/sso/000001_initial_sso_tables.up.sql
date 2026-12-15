@@ -52,7 +52,6 @@ CREATE TABLE IF NOT EXISTS user_tokens (
         ON DELETE CASCADE
 );
 
--- Исправлено: индексы для таблицы user_tokens вместо sessions
 CREATE INDEX IF NOT EXISTS idx_user_tokens_id ON user_tokens(id);
 CREATE INDEX IF NOT EXISTS idx_user_tokens_user_id ON user_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_tokens_access_token ON user_tokens(access_token);
@@ -84,7 +83,6 @@ CREATE TABLE IF NOT EXISTS passport_photos (
 
 CREATE INDEX IF NOT EXISTS idx_passport_photos_user_id ON passport_photos(user_id);
 
--- Функции и триггеры
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -107,7 +105,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Исправлено: функция для user_tokens вместо sessions
 CREATE OR REPLACE FUNCTION cleanup_expired_user_tokens()
 RETURNS void AS $$
 BEGIN

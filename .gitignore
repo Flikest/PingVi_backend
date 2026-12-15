@@ -5,6 +5,20 @@ infisical.local.env
 wallet.local.env
 drawing.local.env
 sfu.local.env
+notify.local.env
+bots.local.env
+
+sso.prod.env
+messenger.prod.env
+minIO.prod.env
+infisical.prod.env
+wallet.prod.env
+drawing.prod.env
+sfu.prod.env
+notify.prod.env
+bots.prod.env
+
+service-account.json
 
 pgdata
 redis.conf

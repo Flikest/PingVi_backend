@@ -10,14 +10,6 @@ import (
 	"github.com/gocql/gocql"
 )
 
-func toInterfaces(ids []gocql.UUID) []interface{} {
-	out := make([]interface{}, len(ids))
-	for i, id := range ids {
-		out[i] = id
-	}
-	return out
-}
-
 func (r *RepositoryMessenger) IsChannelMuted(ctx context.Context, channelID, userID gocql.UUID) (bool, error) {
 	selectMuted := r.Session.ContextQuery(
 		ctx,
@@ -252,6 +244,32 @@ func (r *RepositoryMessenger) SelectChannelNameByID(ctx context.Context, channel
 	}
 
 	return name, nil
+}
+
+func (r *RepositoryMessenger) SelectChannelByID(ctx context.Context, channelID gocql.UUID) (dto.Channel, error) {
+	query := r.Session.ContextQuery(
+		ctx,
+		`SELECT id, name, description, created_at FROM messenger_keyspace.channels WHERE id = :id`,
+		[]string{":id"},
+	).BindMap(map[string]interface{}{
+		":id": channelID,
+	})
+
+	var channel dto.Channel
+	if err := query.Scan(
+		&channel.ID,
+		&channel.Name,
+		&channel.Description,
+		&channel.CreatedAt,
+	); err != nil {
+		if errors.Is(err, gocql.ErrNotFound) {
+			return dto.Channel{}, err
+		}
+		r.Log.Error("error with selecting channel", "error", err, "channel_id", channelID)
+		return dto.Channel{}, err
+	}
+
+	return channel, nil
 }
 
 func (r *RepositoryMessenger) SelectChannels(ctx context.Context, userID gocql.UUID) ([]dto.Channel, error) {

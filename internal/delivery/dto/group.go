@@ -7,14 +7,14 @@ import (
 )
 
 type Group struct {
-	ID             gocql.UUID `json:"id"`
-	Name           string     `json:"name"`
-	AvatarLinks    []string   `json:"avatar_links"`
-	OwnerID        gocql.UUID `json:"owner_id"`
-	InvitationLink string     `json:"invitation_link"`
-	IsPublic       bool       `json:"is_publick"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID             gocql.UUID `json:"id" db:"id"`
+	Name           string     `json:"name" db:"name"`
+	AvatarLinks    []string   `json:"avatar_links" db:"avatar_links"`
+	OwnerID        gocql.UUID `json:"owner_id" db:"owner_id"`
+	InvitationLink string     `json:"invitation_link" db:"invitation_link"`
+	IsPublic       bool       `json:"is_public" db:"is_public"` // поправил опечатку в json, если нужно
+	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at" db:"updated_at"`
 }
 
 type CreateGroup struct {

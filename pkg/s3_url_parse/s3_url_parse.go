@@ -7,7 +7,6 @@ import (
 )
 
 func ParseS3Path(path string) (bucket, object string, err error) {
-	// Если передан полный URL
 	if strings.Contains(path, "://") {
 		u, err := url.Parse(path)
 		if err != nil {
@@ -16,7 +15,6 @@ func ParseS3Path(path string) (bucket, object string, err error) {
 		path = strings.TrimPrefix(u.Path, "/")
 	}
 
-	// Разбиваем на bucket/object
 	parts := strings.SplitN(path, "/", 2)
 	if len(parts) < 2 {
 		return "", "", fmt.Errorf("invalid format: expected bucket/object, got %s", path)

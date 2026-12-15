@@ -53,6 +53,26 @@ func (r *RepositoryMessenger) SelectGroupOwnerID(ctx context.Context, groupID go
 	return ownerIDs[0], nil
 }
 
+func (r *RepositoryMessenger) SelectGroupByID(ctx context.Context, groupID gocql.UUID) (dto.Group, error) {
+	selectGroup := r.Session.ContextQuery(
+		ctx,
+		`SELECT * FROM messenger_keyspace.groups WHERE id=?`,
+		[]string{":id"},
+	).BindMap(map[string]interface{}{
+		":id": groupID,
+	})
+
+	var group dto.Group
+	if err := selectGroup.GetRelease(&group); err != nil {
+		if !errors.Is(err, gocql.ErrNotFound) {
+			r.Log.Error("error with selecting group by id: ", "error", err)
+		}
+		return dto.Group{}, err
+	}
+
+	return group, nil
+}
+
 func (r *RepositoryMessenger) SelectGroupIdsByUserId(ctx context.Context, userID gocql.UUID) ([]gocql.UUID, error) {
 	query := r.Session.ContextQuery(
 		ctx,
