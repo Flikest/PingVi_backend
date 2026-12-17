@@ -13,12 +13,6 @@ import (
 func (r *RepositoryMessenger) CreateDirectory(ctx context.Context, dir dto.CreateDirectory) (dto.Directory, error) {
 	now := time.Now()
 
-	dirID, err := gocql.RandomUUID()
-	if err != nil {
-		r.Log.Error("error with generate dir id: ", "error", err)
-		return dto.Directory{}, err
-	}
-
 	createDirectory := r.Session.ContextQuery(
 		ctx,
 		`
@@ -27,7 +21,7 @@ func (r *RepositoryMessenger) CreateDirectory(ctx context.Context, dir dto.Creat
 		`, []string{":channel_id", ":id", ":name", ":created_at"}).
 		BindMap(map[string]interface{}{
 			":channel_id": dir.ChannelID,
-			":id":         dirID,
+			":id":         dir.ID,
 			":name":       dir.Name,
 			":created_at": now,
 		})
@@ -38,7 +32,7 @@ func (r *RepositoryMessenger) CreateDirectory(ctx context.Context, dir dto.Creat
 	}
 
 	return dto.Directory{
-		ID:        dirID,
+		ID:        dir.ID,
 		ChannelID: dir.ChannelID,
 		Name:      dir.Name,
 		CreatedAt: now,
@@ -72,7 +66,7 @@ func (r *RepositoryMessenger) SelectDirectoryName(ctx context.Context, channelID
 func (r *RepositoryMessenger) SelectAllDirectorys(ctx context.Context, channel_id gocql.UUID) ([]dto.Directory, error) {
 	selectDirectorys := r.Session.ContextQuery(
 		ctx,
-		`SELECT * FROM messenger_keyspace.directory WHERE channel_id=?`,
+		`SELECT id, channel_id, name, created_at, updated_at FROM messenger_keyspace.directory WHERE channel_id=?`,
 		[]string{":channel_id"}).BindMap(map[string]interface{}{
 		":channel_id": channel_id,
 	})
@@ -92,8 +86,8 @@ func (r *RepositoryMessenger) UpdateDirectory(ctx context.Context, dir dto.Updat
 	updateDirectory := r.Session.ContextQuery(
 		ctx,
 		`
-		UPDATE FROM messenger_keyspace.directory
-		SET name=?, updated_at=? 
+		UPDATE messenger_keyspace.directory
+		SET name=?, updated_at=?
 		WHERE channel_id=? AND id=?
 		`,
 		[]string{":name", ":updated_at", ":channel_id", ":id"},

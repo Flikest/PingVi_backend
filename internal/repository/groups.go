@@ -293,12 +293,13 @@ func (r *RepositoryMessenger) SelectGroupNameByID(ctx context.Context, groupID g
 
 func (r *RepositoryMessenger) IsBelongGroup(ctx context.Context, groupID, userID gocql.UUID) (bool, error) {
 	query := r.Session.ContextQuery(ctx,
-		`SELECT user_id FROM messenger_keyspace.group_members WHERE group_id=? AND user_id=?`,
-		[]string{":group_id", ":user_id"}).
+		`SELECT user_id FROM messenger_keyspace.group_members WHERE group_id = :group_id AND user_id = :user_id`,
+		[]string{"group_id", "user_id"}).
 		BindMap(map[string]interface{}{
-			":group_id": groupID,
-			":user_id":  userID,
+			"group_id": groupID,
+			"user_id":  userID,
 		})
+	defer query.Release()
 
 	var scanUserID gocql.UUID
 	if err := query.Scan(&scanUserID); err != nil {
@@ -308,6 +309,7 @@ func (r *RepositoryMessenger) IsBelongGroup(ctx context.Context, groupID, userID
 		r.Log.Error("error with checking belonging to group: ", "error", err)
 		return false, err
 	}
+
 	return true, nil
 }
 

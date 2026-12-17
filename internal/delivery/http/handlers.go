@@ -87,7 +87,7 @@ func RegisterMessengerRouter(h *HandlerMessenger) *gin.Engine {
 
 		reactionRouter := v1.Group("reactions")
 		{
-			reactionRouter.GET("/reactions/:chat_id", middleware.IsAuthorized, h.Service.GetAllReactionsFromChat)
+			reactionRouter.GET("/:chat_id", middleware.IsAuthorized, h.Service.GetAllReactionsFromChat)
 		}
 
 		channelRouter := v1.Group("/channels")
@@ -96,6 +96,7 @@ func RegisterMessengerRouter(h *HandlerMessenger) *gin.Engine {
 			channelRouter.POST("/kick", middleware.IsAuthorized, h.Service.KickChannelMember)
 			channelRouter.GET("/leave/:channel_id/", middleware.IsAuthorized, h.Service.LeaveFromChannel)
 			channelRouter.GET("/member/all/:channel_id", middleware.IsAuthorized, h.Service.GetChannelMembers)
+			channelRouter.PUT("/member", middleware.IsAuthorized, h.Service.UpdateChannelMember)
 			channelRouter.GET("/:user_id", middleware.IsAuthorized, h.Service.GetChannels)
 			channelRouter.POST("/", middleware.IsAuthorized, h.Service.CreateChannel)
 			channelRouter.PUT("/", middleware.IsAuthorized, h.Service.UpdateChannel)

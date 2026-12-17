@@ -321,6 +321,126 @@ func (r *RepositoryMessenger) SelectChannels(ctx context.Context, userID gocql.U
 	return channels, nil
 }
 
+func (r *RepositoryMessenger) UpdateChannelMember(ctx context.Context, member dto.ChannelMember) error {
+	var current struct {
+		RoleID   gocql.UUID `db:"role_id"`
+		Nickname string     `db:"nickname"`
+		IsMuted  bool       `db:"is_muted"`
+	}
+
+	selectMember := r.Session.ContextQuery(
+		ctx,
+		`
+		SELECT role_id, nickname, is_muted
+		FROM messenger_keyspace.channel_members
+		WHERE channel_id=? AND user_id=?
+		`,
+		[]string{":channel_id", ":user_id"},
+	).BindMap(map[string]interface{}{
+		":channel_id": member.ChannelID,
+		":user_id":    member.UserID,
+	})
+
+	if err := selectMember.GetRelease(&current); err != nil {
+		r.Log.Error("error selecting current channel member: ", "error", err)
+		return err
+	}
+
+	nickname := member.Nickname
+	if nickname == "" {
+		nickname = current.Nickname
+	}
+
+	roleID := member.RoleID
+	if roleID == (gocql.UUID{}) {
+		roleID = current.RoleID
+	}
+
+	updateMember := r.Session.ContextQuery(
+		ctx,
+		`
+		UPDATE messenger_keyspace.channel_members
+		SET is_muted=?, role_id=?, nickname=?
+		WHERE channel_id=? AND user_id=?
+		`,
+		[]string{":is_muted", ":role_id", ":nickname", ":channel_id", ":user_id"},
+	).BindMap(map[string]interface{}{
+		":is_muted":   member.IsMuted,
+		":role_id":    roleID,
+		":nickname":   nickname,
+		":channel_id": member.ChannelID,
+		":user_id":    member.UserID,
+	})
+
+	if err := updateMember.ExecRelease(); err != nil {
+		r.Log.Error("error updating channel member: ", "error", err)
+		return err
+	}
+
+	if current.RoleID != roleID {
+		updateByUser := r.Session.ContextQuery(
+			ctx,
+			`
+			UPDATE messenger_keyspace.channel_members_by_user
+			SET role_id=?
+			WHERE user_id=? AND channel_id=?
+			`,
+			[]string{":role_id", ":user_id", ":channel_id"},
+		).BindMap(map[string]interface{}{
+			":role_id":    roleID,
+			":user_id":    member.UserID,
+			":channel_id": member.ChannelID,
+		})
+
+		if err := updateByUser.ExecRelease(); err != nil {
+			r.Log.Error("error updating channel_members_by_user: ", "error", err)
+			return err
+		}
+
+		if current.RoleID != (gocql.UUID{}) {
+			deleteOldRole := r.Session.ContextQuery(
+				ctx,
+				`
+				DELETE FROM messenger_keyspace.channel_members_by_role
+				WHERE channel_id=? AND role_id=? AND user_id=?
+				`,
+				[]string{":channel_id", ":role_id", ":user_id"},
+			).BindMap(map[string]interface{}{
+				":channel_id": member.ChannelID,
+				":role_id":    current.RoleID,
+				":user_id":    member.UserID,
+			})
+
+			if err := deleteOldRole.ExecRelease(); err != nil {
+				r.Log.Error("error deleting old role from channel_members_by_role: ", "error", err)
+				return err
+			}
+		}
+
+		if roleID != (gocql.UUID{}) {
+			insertNewRole := r.Session.ContextQuery(
+				ctx,
+				`
+				INSERT INTO messenger_keyspace.channel_members_by_role (channel_id, role_id, user_id)
+				VALUES (?, ?, ?)
+				`,
+				[]string{":channel_id", ":role_id", ":user_id"},
+			).BindMap(map[string]interface{}{
+				":channel_id": member.ChannelID,
+				":role_id":    roleID,
+				":user_id":    member.UserID,
+			})
+
+			if err := insertNewRole.ExecRelease(); err != nil {
+				r.Log.Error("error inserting new role into channel_members_by_role: ", "error", err)
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
 func (r *RepositoryMessenger) UpdateChannel(ctx context.Context, channel dto.Channel) error {
 	oldName, err := r.SelectChannelNameByID(ctx, channel.ID)
 	if err != nil {

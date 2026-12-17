@@ -17,6 +17,7 @@ type Role struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
+
 type CreateRole struct {
 	UserID        gocql.UUID `json:"user_id"`
 	ChannelID     gocql.UUID `json:"channel_id"`

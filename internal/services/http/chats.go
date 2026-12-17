@@ -60,9 +60,7 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			return
 		}
 		if lastMessage == nil {
-			s.Log.Warn("no last message for group, using empty",
-				"group_id", group.ID.String(),
-			)
+			s.Log.Warn("no last message for group, using empty", "group_id", group.ID.String())
 			lastMessage = &dto.Message{}
 		}
 
@@ -97,15 +95,17 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 	for _, channel := range channels {
 		directorys, err := s.Repository.SelectAllDirectorys(ctx.Request.Context(), channel.ID)
 		if err != nil {
-			s.Log.Error("error with selecting channel directorys: ", "error", err)
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err})
+			s.Log.Error("error with selecting channel directorys: ",
+				"channel_id", channel.ID.String(), "error", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 
 		topics, err := s.Repository.SelectTopicsFromChannel(ctx.Request.Context(), channel.ID)
 		if err != nil {
-			s.Log.Error("error with selecting channel topics: ", "error", err)
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err})
+			s.Log.Error("error with selecting channel topics: ",
+				"channel_id", channel.ID.String(), "error", err)
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 
@@ -114,11 +114,15 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			topicIDs = append(topicIDs, t.ID)
 		}
 
-		lastMessage, err := s.Repository.SelectLastMessageByTopicIDs(ctx.Request.Context(), topicIDs)
-		if err != nil {
-			s.Log.Error("error with select last message by topic ids: ", "error", err)
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
+		// FIX: guard на пустой список топиков — иначе IN () ломает CQL.
+		var lastMessage *dto.Message
+		if len(topicIDs) > 0 {
+			lastMessage, err = s.Repository.SelectLastMessageByTopicIDs(ctx.Request.Context(), topicIDs)
+			if err != nil {
+				s.Log.Error("error with select last message by topic ids: ", "error", err)
+				ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
 		}
 		if lastMessage == nil {
 			s.Log.Warn("no last message for channel topics, using empty",
@@ -128,25 +132,19 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			lastMessage = &dto.Message{}
 		}
 
-		s.Log.Info("GetStartMyChats: channel loop",
-			"channel_id", channel.ID.String(),
-			"topic_ids_count", len(topicIDs),
-		)
-
-		s.Log.Info("GetStartMyChats: SelectLastMessageByTopicIDs returned",
-			"last_message_nil", lastMessage == nil,
-			"err", err,
-		)
-
-		channelID, err := s.Repository.SelectChannelIDByTopicID(ctx.Request.Context(), lastMessage.ChatID)
-		if err != nil {
-			s.Log.Error("error with selecting channel id by topic id")
+		if lastMessage.ChatID != (gocql.UUID{}) {
+			channelID, err := s.Repository.SelectChannelIDByTopicID(ctx.Request.Context(), lastMessage.ChatID)
+			if err != nil {
+				s.Log.Error("error with selecting channel id by topic id", "error", err)
+				lastMessage.ChannelID = channel.ID
+			} else {
+				lastMessage.ChannelID = channelID
+			}
+		} else {
+			lastMessage.ChannelID = channel.ID
 		}
 
-		lastMessage.ChannelID = channelID
-
 		lastMessage.IsSystem = lastMessage.SenderID == gocql.UUID{}
-
 		lastMessage.IsMy = lastMessage.SenderID == userID
 
 		unread, err := s.Repository.SelectUnreadCountByTopicIDs(ctx.Request.Context(), userID, topicIDs)
@@ -221,6 +219,9 @@ func (s ServiceMessenger) GetStartMyChats(ctx *gin.Context) {
 			s.Log.Error("error with select last message by chat id: ", "error", err)
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
+		}
+		if lastMessage == nil {
+			lastMessage = &dto.Message{}
 		}
 
 		lastMessage.IsSystem = lastMessage.SenderID == gocql.UUID{}

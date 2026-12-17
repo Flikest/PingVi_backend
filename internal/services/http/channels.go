@@ -147,12 +147,13 @@ func (s *ServiceMessenger) CreateChannel(ctx *gin.Context) {
 	}
 
 	topic, err := s.Repository.CreateTopic(ctx.Request.Context(), dto.CreateTopic{
-		UserID:    userID,
-		ChannelId: channelID,
-		Name:      "general",
-		TopicType: "text",
-		Position:  1,
-		IsPrivate: false,
+		UserID:      userID,
+		ChannelId:   channelID,
+		DirectoryID: directoryID,
+		Name:        "general",
+		TopicType:   "text",
+		Position:    1,
+		IsPrivate:   false,
 	})
 	if err != nil {
 		s.Log.Error("error with creting general text topic: ", "error", err)
@@ -161,12 +162,13 @@ func (s *ServiceMessenger) CreateChannel(ctx *gin.Context) {
 	}
 
 	_, err = s.Repository.CreateTopic(ctx.Request.Context(), dto.CreateTopic{
-		UserID:    userID,
-		ChannelId: channelID,
-		Name:      "general",
-		TopicType: "voice",
-		Position:  1,
-		IsPrivate: false,
+		UserID:      userID,
+		ChannelId:   channelID,
+		DirectoryID: directoryID,
+		Name:        "general",
+		TopicType:   "voice",
+		Position:    1,
+		IsPrivate:   false,
 	})
 	if err != nil {
 		s.Log.Error("error with creting general voice topic: ", "error", err)
@@ -626,6 +628,39 @@ func (s *ServiceMessenger) GetChannelMembers(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, members)
+}
+
+func (s *ServiceMessenger) UpdateChannelMember(ctx *gin.Context) {
+	payload, err := tokens.Verify(ctx.Request.Header.Get("Authorization"), []byte(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		s.Log.Error("error with verify jwt user token: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, err := gocql.ParseUUID(payload.ID.String())
+	if err != nil {
+		s.Log.Error("error with parsing jwt token from header: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	var bodyRequest dto.ChannelMember
+	if err := ctx.BindJSON(&bodyRequest); err != nil {
+		s.Log.Error("invalid body: ", "error", err)
+		ctx.JSON(http.StatusBadRequest, err)
+		return
+	}
+
+	bodyRequest.UserID = userID
+
+	if s.Repository.UpdateChannelMember(ctx.Request.Context(), bodyRequest); err != nil {
+		s.Log.Error("error with updating channel member: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, bodyRequest)
 }
 
 // UpdateChannel godoc

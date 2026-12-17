@@ -200,7 +200,12 @@ func (s *ServiceMessenger) GetAllRoles(ctx *gin.Context) {
 		return
 	}
 
-	isBelong, err := s.Repository.IsBelongGroup(ctx.Request.Context(), channelID, userID)
+	isBelong, err := s.Repository.IsBelongChannel(ctx.Request.Context(), channelID, userID)
+	if err != nil {
+		s.Log.Error("error with belong group: ", "error", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err})
+		return
+	}
 
 	if !isBelong {
 		ctx.JSON(http.StatusForbidden, gin.H{"error": "the user does not belong to this group"})
@@ -212,6 +217,8 @@ func (s *ServiceMessenger) GetAllRoles(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, err)
 		return
 	}
+
+	fmt.Println(roles)
 
 	ctx.JSON(http.StatusOK, roles)
 }
